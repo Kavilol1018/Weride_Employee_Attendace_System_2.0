@@ -91,11 +91,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $status = 'P';
             
             if ($has_clocked_in) {
-                // Re-clock-in: only clear clock_out, preserve original clock_in
-                mysqli_query($conn, "UPDATE attendance_logs SET clock_out = NULL, status = '$status' WHERE emp_id = '$current_employee_id' AND date = CURDATE()");
+                // Re-clock-in: only clear clock_out, preserve original clock_in and any half-day leave status
+                mysqli_query($conn, "UPDATE attendance_logs SET clock_out = NULL, status = IF(status LIKE '0.5%' OR status = 'HD', status, '$status') WHERE emp_id = '$current_employee_id' AND date = CURDATE()");
             } else {
                 // First clock-in of the day
-                mysqli_query($conn, "INSERT INTO attendance_logs (emp_id, date, clock_in, clock_out, status, flag) VALUES ('$current_employee_id', CURDATE(), NOW(), NULL, '$status', '$flag') ON DUPLICATE KEY UPDATE clock_in = NOW(), clock_out = NULL, status = '$status', flag = '$flag'");
+                mysqli_query($conn, "INSERT INTO attendance_logs (emp_id, date, clock_in, clock_out, status, flag) VALUES ('$current_employee_id', CURDATE(), NOW(), NULL, '$status', '$flag') ON DUPLICATE KEY UPDATE clock_in = NOW(), clock_out = NULL, status = IF(status LIKE '0.5%' OR status = 'HD', status, '$status'), flag = '$flag'");
                 if ($is_late) {
                     $alert_msg = mysqli_real_escape_string($conn, "$employee_name ($current_employee_id) has clocked in late at " . date('H:i') . ".");
                     mysqli_query($conn, "INSERT INTO system_alerts (message) VALUES ('$alert_msg')");

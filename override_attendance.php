@@ -99,7 +99,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $new_status = (!empty($clock_in)) ? 'P' : 'A';
 
     if ($check && mysqli_num_rows($check) > 0) {
-        $res = mysqli_query($conn, "UPDATE attendance_logs SET clock_in = $clock_in_val, clock_out = $clock_out_val, status = '$new_status', flag = '$new_flag', work_hours = $work_hours WHERE emp_id = '$emp_id' AND `date` = '$date'");
+        $status_update_sql = ($new_status === 'P') ? "IF(status LIKE '0.5%' OR status = 'HD', status, '$new_status')" : "'$new_status'";
+        $res = mysqli_query($conn, "UPDATE attendance_logs SET clock_in = $clock_in_val, clock_out = $clock_out_val, status = $status_update_sql, flag = '$new_flag', work_hours = $work_hours WHERE emp_id = '$emp_id' AND `date` = '$date'");
     } else {
         $res = mysqli_query($conn, "INSERT INTO attendance_logs (emp_id, `date`, clock_in, clock_out, status, flag, work_hours) VALUES ('$emp_id', '$date', $clock_in_val, $clock_out_val, '$new_status', '$new_flag', $work_hours)");
     }

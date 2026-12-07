@@ -158,36 +158,45 @@ if ($att_query) {
 }
 
 // Fetch Leave Requests (Approved only)
+$month_start_str = sprintf("%04d-%02d-01", $selected_year, $selected_month);
+$month_end_str = sprintf("%04d-%02d-%02d", $selected_year, $selected_month, $days_in_month);
 $leaves = [];
-$leave_query = mysqli_query($conn, "SELECT emp_id, start_date, end_date, leave_type, duration FROM leave_requests WHERE status = 'approved' AND (MONTH(start_date) = $selected_month OR MONTH(end_date) = $selected_month) AND YEAR(start_date) = $selected_year");
+$leave_query = mysqli_query($conn, "SELECT emp_id, start_date, end_date, leave_type, duration FROM leave_requests WHERE status = 'approved' AND start_date <= '$month_end_str' AND end_date >= '$month_start_str'");
 if ($leave_query) {
     while ($row = mysqli_fetch_assoc($leave_query)) {
         $emp_id = $row['emp_id'];
         $start = strtotime($row['start_date']);
         $end = strtotime($row['end_date']);
+        $lt = strtoupper($row['leave_type']);
         $duration = (float)($row['duration'] ?? 1.0);
-        $is_half = ($duration == 0.5);
-        
+        $is_half = ($duration == 0.5 || strpos($lt, 'HALF') !== false);
+
+        if (strpos($lt, 'ANNUAL') !== false || strpos($lt, 'EMERGENCY') !== false) $abbr = 'AL';
+        elseif (strpos($lt, 'SICK') !== false) $abbr = 'SL';
+        elseif (strpos($lt, 'UNPAID') !== false) $abbr = 'UPL';
+        elseif (strpos($lt, 'HOSPITAL') !== false) $abbr = 'HL';
+        else $abbr = 'L';
+
+        if ($is_half && in_array($abbr, ['AL', 'SL'])) {
+            $cell_abbr = '0.5 ' . $abbr;
+        } elseif ($is_half && $abbr === 'UPL') {
+            $cell_abbr = '0.5UPL';
+        } elseif ($is_half) {
+            $cell_abbr = 'HD';
+        } else {
+            $cell_abbr = $abbr;
+        }
+
         for ($i = $start; $i <= $end; $i += 86400) {
-            if (date('n', $i) == $selected_month) {
+            if ((int)date('Y', $i) === $selected_year && (int)date('n', $i) === $selected_month) {
                 $day = (int)date('j', $i);
-                // Map leave type to abbreviation
-                $lt = strtoupper($row['leave_type']);
-                if (strpos($lt, 'ANNUAL') !== false) $abbr = 'AL';
-                elseif (strpos($lt, 'SICK') !== false) $abbr = 'SL';
-                elseif (strpos($lt, 'UNPAID') !== false) $abbr = 'UPL';
-                elseif (strpos($lt, 'HOSPITAL') !== false) $abbr = 'HL';
-                else $abbr = 'L'; // Generic Leave
-                
-                if ($is_half && in_array($abbr, ['AL', 'SL'])) {
-                    $abbr = '0.5 ' . $abbr;
-                } elseif ($is_half && $abbr === 'UPL') {
-                    $abbr = '0.5UPL';
-                } elseif ($is_half) {
-                    $abbr = 'HD';
+                if (!$is_half) {
+                    $leaves[$emp_id][$day] = $cell_abbr;
+                } elseif (!isset($leaves[$emp_id][$day])) {
+                    $leaves[$emp_id][$day] = $cell_abbr;
+                } elseif (strpos($leaves[$emp_id][$day], '0.5') !== false && $leaves[$emp_id][$day] !== $cell_abbr && strpos($leaves[$emp_id][$day], $cell_abbr) === false) {
+                    $leaves[$emp_id][$day] .= ' / ' . $cell_abbr;
                 }
-                
-                $leaves[$emp_id][$day] = $abbr;
             }
         }
     }
@@ -666,6 +675,10 @@ $text_color_map = [
                             // 1. Check manual overrides / existing logs
                             if (isset($attendance[$emp_id][$d])) {
                                 $att_status = strtoupper(trim($attendance[$emp_id][$d]));
+                                // Ensure approved half-day leaves from leave_requests are never hidden behind a clock-in 'P'/'LATE'
+                                if (in_array($att_status, ['P', 'PRESENT', 'LATE']) && isset($leaves[$emp_id][$d]) && (strpos($leaves[$emp_id][$d], '0.5') !== false || $leaves[$emp_id][$d] === 'HD')) {
+                                    $att_status = strtoupper(trim($leaves[$emp_id][$d]));
+                                }
                                 if (in_array($att_status, ['P', 'PRESENT', 'LATE'])) {
                                     $status = ($att_status == 'LATE') ? 'LATE' : 'P';
                                     $present_count++;
@@ -706,8 +719,22 @@ $text_color_map = [
                                     $status = 'EMERGENCY';
                                     $emergency_leave_count++;
                                 } else {
-                                    $status = $att_status; // UPL, HL, etc. from override
-                                    if (strpos($status, '0.5UPL') !== false || strpos($status, '0.5 UPL') !== false) {
+                                    $status = $att_status; // Combined leaves (e.g. 0.5 AL / 0.5 SL), HL, etc.
+                                    if (strpos($status, '/') !== false) {
+                                        $leave_sum = 0.0;
+                                        foreach (explode('/', $status) as $part) {
+                                            $part = trim($part);
+                                            if (in_array($part, ['0.5 AL', '0.5AL'])) { $annual_leave_count += 0.5; $leave_sum += 0.5; }
+                                            elseif (in_array($part, ['0.5 SL', '0.5SL'])) { $sick_leave_count += 0.5; $leave_sum += 0.5; }
+                                            elseif (in_array($part, ['0.5UPL', '0.5 UPL'])) { $unpaid_leave_count += 0.5; $leave_sum += 0.5; }
+                                            elseif ($part === 'AL') { $annual_leave_count += 1; $leave_sum += 1; }
+                                            elseif ($part === 'SL') { $sick_leave_count += 1; $leave_sum += 1; }
+                                            elseif ($part === 'UPL') { $unpaid_leave_count += 1; $leave_sum += 1; }
+                                        }
+                                        if ($leave_sum < 1.0) {
+                                            $present_count += (1.0 - $leave_sum);
+                                        }
+                                    } elseif (strpos($status, '0.5UPL') !== false || strpos($status, '0.5 UPL') !== false) {
                                         $unpaid_leave_count += 0.5;
                                         $present_count += 0.5;
                                     } elseif (strpos($status, 'UPL') !== false) {
@@ -752,6 +779,17 @@ $text_color_map = [
                                     $present_count += 0.5;
                                 } elseif ($status == 'EMERGENCY') {
                                     $emergency_leave_count++;
+                                } elseif (strpos($status, '/') !== false) {
+                                    $leave_sum = 0.0;
+                                    foreach (explode('/', $status) as $part) {
+                                        $part = trim($part);
+                                        if (in_array($part, ['0.5 AL', '0.5AL'])) { $annual_leave_count += 0.5; $leave_sum += 0.5; }
+                                        elseif (in_array($part, ['0.5 SL', '0.5SL'])) { $sick_leave_count += 0.5; $leave_sum += 0.5; }
+                                        elseif (in_array($part, ['0.5UPL', '0.5 UPL'])) { $unpaid_leave_count += 0.5; $leave_sum += 0.5; }
+                                    }
+                                    if ($leave_sum < 1.0) {
+                                        $present_count += (1.0 - $leave_sum);
+                                    }
                                 }
                             } 
                             // 6. Default to Absent if it's a weekday in the past without records
@@ -794,8 +832,13 @@ $text_color_map = [
                         
                         <?php for($d=1; $d<=$days_in_month; $d++): 
                             $st = $daily_status[$d];
-                            $bg = isset($color_map[$st]) ? $color_map[$st] : '#ffffff';
-                            $tc = isset($text_color_map[$st]) ? $text_color_map[$st] : '#333333';
+                            $color_key = $st;
+                            if (!isset($color_map[$color_key]) && strpos($st, '/') !== false) {
+                                $first_part = trim(explode('/', $st)[0]);
+                                $color_key = $first_part;
+                            }
+                            $bg = isset($color_map[$color_key]) ? $color_map[$color_key] : '#ffffff';
+                            $tc = isset($text_color_map[$color_key]) ? $text_color_map[$color_key] : '#333333';
                             $text = $st;
                             $cell_date = sprintf("%04d-%02d-%02d", $selected_year, $selected_month, $d);
                             $editable_class = $can_edit_calendar ? 'editable-cell' : '';
