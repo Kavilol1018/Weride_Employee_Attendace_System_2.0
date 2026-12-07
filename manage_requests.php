@@ -51,10 +51,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['force_action'])) {
     $emp_check = mysqli_query($conn, "SELECT id FROM employees WHERE emp_id = '$emp_id'");
     if (mysqli_num_rows($emp_check) > 0) {
         if ($force_type == 'meal_in') {
-            mysqli_query($conn, "INSERT INTO lunch_breaks (emp_id, break_start, status) VALUES ('$emp_id', '$target_datetime', 'on_break')");
+            mysqli_query($conn, "INSERT INTO lunch_breaks (employee_id, break_start, status) VALUES ('$emp_id', '$target_datetime', 'on_break')");
             $status_message = "Forced Meal In recorded.";
         } elseif ($force_type == 'meal_out') {
-            mysqli_query($conn, "UPDATE lunch_breaks SET break_end = '$target_datetime', status = 'returned' WHERE emp_id = '$emp_id' AND status = 'on_break' ORDER BY break_start DESC LIMIT 1");
+            mysqli_query($conn, "UPDATE lunch_breaks SET break_end = '$target_datetime', status = 'returned' WHERE employee_id = '$emp_id' AND status = 'on_break' ORDER BY break_start DESC LIMIT 1");
             $status_message = "Forced Meal Out recorded.";
         } 
     } else {
