@@ -107,6 +107,10 @@ $shift_requests_result = mysqli_query($conn, $shift_requests_sql);
         
         .toast-success { background: #ecfdf5; color: #059669; padding: 16px 20px; border-radius: 12px; font-weight: 600; margin-bottom: 24px; border: 1px solid #a7f3d0; }
         
+        .request-row td:first-child { white-space: normal !important; min-width: 180px; max-width: 260px; }
+        .request-search { width: 100%; max-width: 360px; padding: 11px 16px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; background: #ffffff; color: #0f172a; }
+        body.dark-mode .request-search { background: #1e293b; border-color: #475569; color: #f8fafc; }
+
         body.dark-mode { background-color: #0f172a; color: #f8fafc; }
         body.dark-mode .main-content, body.dark-mode .topbar { background-color: #0f172a; }
         body.dark-mode .page-title, body.dark-mode .section-header { color: #f8fafc; }
@@ -137,6 +141,9 @@ $shift_requests_result = mysqli_query($conn, $shift_requests_sql);
                 </div>
             <?php endif; ?>
 
+            <input type="search" id="requestSearch" class="request-search" placeholder="Search name or employee ID" aria-label="Search name or employee ID">
+            <p id="requestSearchEmpty" style="display:none; margin-top:20px; font-weight:600;">No shift request found for that person. If they say they sent one, it was not saved.</p>
+
             <div class="table-container">
                 <table>
                     <thead>
@@ -151,7 +158,7 @@ $shift_requests_result = mysqli_query($conn, $shift_requests_sql);
                     <tbody>
                         <?php if ($shift_requests_result && mysqli_num_rows($shift_requests_result) > 0): ?>
                             <?php while ($row = mysqli_fetch_assoc($shift_requests_result)): ?>
-                                <tr>
+                                <tr class="request-row" data-search="<?php echo htmlspecialchars(mb_strtolower($row['name'] . ' ' . $row['emp_id'])); ?>">
                                     <td><b class="text-slate-900" style=" font-size: 15px;"><?php echo htmlspecialchars($row['name']); ?></b><br><span class="text-slate-500" style=" font-weight: 600; font-size: 12px;">#<?php echo htmlspecialchars($row['emp_id']); ?></span></td>
                                     <td class="text-slate-500" style=" font-weight: 600;"><?php echo htmlspecialchars($row['current_shift']); ?></td>
                                     <td class="text-slate-900" style=" font-weight: 700;">
@@ -159,6 +166,7 @@ $shift_requests_result = mysqli_query($conn, $shift_requests_sql);
                                         <?php if (!empty($row['week_only'])): ?>
                                             <span style="display:inline-block; margin-left:6px; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:600; background:#eff6ff; color:#2563eb;">1 Week Only</span>
                                         <?php endif; ?>
+                                        <br><span class="text-slate-500" style="font-weight: 600; font-size: 12px; white-space: nowrap;">Sent <?php echo date('D, d M Y, H:i', strtotime($row['created_at'])); ?></span>
                                     </td>
                                     <td><span class="badge bg-<?php echo strtolower($row['status']); ?>"><?php echo strtoupper($row['status']); ?></span></td>
                                     <td>
@@ -198,5 +206,18 @@ $shift_requests_result = mysqli_query($conn, $shift_requests_sql);
 
         </div>
     </main>
+    <script>
+        document.getElementById('requestSearch').addEventListener('input', function () {
+            const words = this.value.trim().toLowerCase().split(/\s+/);
+            let shown = 0;
+            const rows = document.querySelectorAll('.request-row');
+            rows.forEach(function (row) {
+                const match = words.every(function (w) { return row.dataset.search.includes(w); });
+                row.style.display = match ? '' : 'none';
+                if (match) shown++;
+            });
+            document.getElementById('requestSearchEmpty').style.display = rows.length && !shown ? 'block' : 'none';
+        });
+    </script>
 </body>
 </html>

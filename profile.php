@@ -274,7 +274,24 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         }
         } // end else (is_friday)
     } // end elseif request_shift_change
+
+    // Shift and lunch requests: reload the page and say clearly whether the request was saved.
+    // Reloading also stops a page refresh from sending the same request twice.
+    if (isset($_POST['request_shift_change']) || isset($_POST['request_break_change'])) {
+        $_SESSION['request_popup'] = [
+            'ok' => $error_message === '',
+            'message' => $error_message !== '' ? $error_message : $status_message,
+            'detail' => isset($_POST['request_shift_change'])
+                ? 'Shift: ' . ($_POST['requested_shift'] ?? '') . (!empty($week_only) ? ' (next week only)' : '')
+                : 'Lunchtime: ' . ($_POST['requested_window'] ?? ''),
+        ];
+        header('Location: profile.php');
+        exit();
+    }
 } // end if POST
+
+$request_popup = $_SESSION['request_popup'] ?? null;
+unset($_SESSION['request_popup']);
 
 ?>
 
@@ -550,6 +567,22 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             background: #0369a1;
             transform: translateY(-1px);
         }
+        .my-request { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid rgba(148,163,184,0.25); font-size: 14px; overflow-wrap: anywhere; }
+        .my-request:last-child { border-bottom: none; }
+        .my-request small { color: #64748b; }
+        body.dark-mode .my-request small { color: #94a3b8; }
+        .request-status { flex-shrink: 0; padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; background: #fef3c7; color: #92400e; }
+        .request-status.approved { background: #d1fae5; color: #065f46; }
+        .request-status.rejected { background: #fee2e2; color: #b91c1c; }
+        #requestPopup { position: fixed; inset: 0; background: rgba(15,23,42,0.6); z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 16px; }
+        #requestPopup .request-box { background: #ffffff; color: #0f172a; border-radius: 16px; padding: 28px; width: 100%; max-width: 420px; text-align: center; box-shadow: 0 25px 60px rgba(0,0,0,0.3); }
+        #requestPopup h2 { font-size: 22px; margin-bottom: 10px; color: #047857; }
+        #requestPopup.failed h2 { color: #dc2626; }
+        #requestPopup p { font-size: 14px; line-height: 1.5; margin-bottom: 10px; }
+        #requestPopup button { margin-top: 10px; padding: 11px 32px; border: none; border-radius: 8px; background: #2563eb; color: #ffffff; font-size: 14px; font-weight: 700; cursor: pointer; }
+        body.dark-mode #requestPopup .request-box { background: #1e293b; color: #f8fafc; }
+        body.dark-mode #requestPopup h2 { color: #34d399; }
+        body.dark-mode #requestPopup.failed h2 { color: #f87171; }
     </style>
     <link rel="stylesheet" href="assets/css/dark_mode.css?v=<?php echo time(); ?>">
     <script src="assets/js/theme_toggle.js"></script>
@@ -777,6 +810,37 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     <p style="font-size:12px; color:#ef4444; margin-top:8px;">⚠️ Change requests can only be submitted on <strong>Fridays</strong>.</p>
                     <?php endif; ?>
                 </form>
+            </div>
+            <?php endif; ?>
+
+            <?php if (in_array($user_data['role'], ['employee', 'qa', 'gl'])): ?>
+            <?php
+            $my_requests = [];
+            $my_emp_id = mysqli_real_escape_string($conn, $user_data['emp_id']);
+            $q_my_requests = mysqli_query($conn, "
+                (SELECT 'Shift change' AS type, CONCAT(current_shift, ' to ', requested_shift, IF(week_only = 1, ' (1 week only)', '')) AS detail, status, created_at FROM shift_change_requests WHERE emp_id = '$my_emp_id')
+                UNION ALL
+                (SELECT 'Lunchtime change', CONCAT(current_window, ' to ', requested_window), status, created_at FROM break_change_requests WHERE emp_id = '$my_emp_id')
+                UNION ALL
+                (SELECT 'Break or prayer', CONCAT(reason, IF(duration > 0, CONCAT(' (', duration, ' min)'), '')), status, created_at FROM break_override_requests WHERE emp_id = '$my_emp_id')
+                ORDER BY created_at DESC LIMIT 15");
+            while ($q_my_requests && $req = mysqli_fetch_assoc($q_my_requests)) $my_requests[] = $req;
+            ?>
+            <div class="profile-card">
+                <div class="card-title">My Requests</div>
+                <?php if (!$my_requests): ?>
+                    <p style="font-size: 14px;">You have not sent any requests yet. If you sent one and it is not here, it was not saved. Please send it again.</p>
+                <?php endif; ?>
+                <?php foreach ($my_requests as $req): ?>
+                <div class="my-request">
+                    <div>
+                        <strong><?php echo htmlspecialchars($req['type']); ?></strong>
+                        <div><?php echo htmlspecialchars($req['detail'] ?? ''); ?></div>
+                        <small>Sent <?php echo date('D, d M Y, H:i', strtotime($req['created_at'])); ?></small>
+                    </div>
+                    <span class="request-status <?php echo htmlspecialchars(strtolower($req['status'])); ?>"><?php echo htmlspecialchars(ucfirst($req['status'])); ?></span>
+                </div>
+                <?php endforeach; ?>
             </div>
             <?php endif; ?>
 
@@ -1780,5 +1844,16 @@ window.handleRemoveOrClearPhoto = function(e) {
     });
 })();
 </script>
+<?php if ($request_popup): ?>
+<div id="requestPopup" class="<?php echo $request_popup['ok'] ? '' : 'failed'; ?>" role="dialog" aria-modal="true" aria-labelledby="requestPopupTitle">
+    <div class="request-box">
+        <h2 id="requestPopupTitle"><?php echo $request_popup['ok'] ? 'Request sent' : 'Request not sent'; ?></h2>
+        <p><strong><?php echo htmlspecialchars($request_popup['detail']); ?></strong></p>
+        <p><?php echo htmlspecialchars($request_popup['message']); ?></p>
+        <?php if ($request_popup['ok']): ?><p>You can check it under My Requests on this page.</p><?php endif; ?>
+        <button type="button" onclick="document.getElementById('requestPopup').remove()" autofocus>OK</button>
+    </div>
+</div>
+<?php endif; ?>
 </body>
 </html>
