@@ -56,7 +56,8 @@ if (isset($_GET['action']) && $_GET['action'] === 'export') {
     exit();
 }
 
-$logs_sql = "SELECT al.*, e.name, e.employment_type FROM attendance_logs al JOIN employees e ON al.emp_id = e.emp_id WHERE $where_sql ORDER BY al.date $sort_order, e.name ASC";
+preload_employee_shift_history($conn);
+$logs_sql = "SELECT al.*, e.name, e.employment_type, e.shift_hour as current_shift FROM attendance_logs al JOIN employees e ON al.emp_id = e.emp_id WHERE $where_sql ORDER BY al.date $sort_order, e.name ASC";
 $logs_res = mysqli_query($conn, $logs_sql);
 ?>
 <!DOCTYPE html>
@@ -196,8 +197,10 @@ $logs_res = mysqli_query($conn, $logs_sql);
                                     ?>
                                     <span style="background: <?= $type_bg ?>; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; color: <?= $type_text ?>;"><?= $type_label ?></span>
                                 </td>
-                                <td><?= $r['clock_in'] ? date('H:i', strtotime($r['clock_in'])) : '-' ?></td>
-                                <td><?= $r['clock_out'] ? date('H:i', strtotime($r['clock_out'])) : '-' ?></td>
+                                <?php $ci_late = is_late_clock_in($r['clock_in'], get_employee_shift_for_date($conn, $r['emp_id'], $r['date'], $r['current_shift']), $r['status']); ?>
+                                <td style="font-weight: 600;<?= $r['clock_in'] ? ' color: ' . ($ci_late ? '#ef4444' : '#10b981') . ';' : '' ?>"><?= $r['clock_in'] ? date('H:i', strtotime($r['clock_in'])) : '-' ?></td>
+                                <?php $co_early = is_early_clock_out($r['clock_out'], get_employee_shift_for_date($conn, $r['emp_id'], $r['date'], $r['current_shift']), $r['date'], $r['status'], $r['clock_in']); ?>
+                                <td style="font-weight: 600;<?= $r['clock_out'] ? ' color: ' . ($co_early ? '#ef4444' : '#10b981') . ';' : '' ?>"><?= $r['clock_out'] ? date('H:i', strtotime($r['clock_out'])) : '-' ?></td>
                                 <td><?= (!empty($r['work_hours']) && floatval($r['work_hours']) > 0) ? htmlspecialchars($r['work_hours']) . ' hrs' : '-' ?></td>
                                 <td><span class="badge <?= $badge_cls ?>"><?= $st ?></span></td>
                             </tr>

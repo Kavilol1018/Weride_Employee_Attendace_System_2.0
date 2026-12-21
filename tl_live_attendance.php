@@ -98,7 +98,7 @@ $manpower_sql = "
         COALESCE(lb.break_id, sb.id) as break_id,
         (SELECT status FROM attendance_logs WHERE emp_id = e.emp_id AND date = '$filter_date' AND status = 'A' LIMIT 1) as absent_status,
         (SELECT clock_in FROM attendance_logs WHERE emp_id = e.emp_id AND date = '$filter_date' LIMIT 1) as clock_in_time,
-        (SELECT clock_out FROM attendance_logs WHERE emp_id = e.emp_id AND date = '$filter_date' LIMIT 1) as clock_out_time,
+        (SELECT clock_out FROM attendance_logs WHERE emp_id = e.emp_id AND date = '$filter_date' LIMIT 1) as clock_out_time, (SELECT status FROM attendance_logs WHERE emp_id = e.emp_id AND date = '$filter_date' LIMIT 1) as day_status,
         (SELECT leave_type FROM leave_requests WHERE emp_id = e.emp_id AND status = 'approved' AND start_date <= '$filter_date' AND end_date >= '$filter_date' LIMIT 1) as leave_status,
         (SELECT SUM(TIMESTAMPDIFF(SECOND, break_start, COALESCE(break_end, NOW()))) FROM short_breaks WHERE emp_id = e.emp_id AND DATE(break_start) = '$filter_date') as total_sb_elapsed_sec,
         (SELECT SUM(TIMESTAMPDIFF(SECOND, break_start, COALESCE(break_end, NOW()))) FROM lunch_breaks WHERE employee_id = e.emp_id AND DATE(break_start) = '$filter_date') as total_lb_elapsed_sec,
@@ -110,6 +110,7 @@ $manpower_sql = "
     ORDER BY (lb.status = 'on_break' OR sb.status = 'on_break') DESC, e.name ASC
 ";
 $manpower_result = mysqli_query($conn, $manpower_sql);
+preload_employee_shift_history($conn);
 
 // TODAY'S COMPLETED BREAKS
 $today_breaks = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as cnt FROM lunch_breaks lb JOIN employees e ON lb.employee_id = e.emp_id WHERE lb.status = 'returned' AND DATE(lb.break_start) = CURDATE() $gl_filter_sql"))['cnt'];
@@ -305,7 +306,8 @@ $today_short_breaks = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as
                                 $elapsed_class = 'elapsed-text';
                                 $break_start_display = '--';
 
-                                $shift_parts = explode('-', $row['shift_hour'] ?? '09:00 - 18:00');
+                                $row['shift_hour'] = get_employee_shift_for_date($conn, $row['emp_id'], $filter_date, $row['shift_hour']);
+                                $shift_parts = explode('-', $row['shift_hour']);
                                 $shift_start = trim($shift_parts[0]);
                                 $late_status_display = '--';
                                 $late_elapsed_display = '--';
@@ -313,7 +315,7 @@ $today_short_breaks = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as
                                 if ($row['clock_in_time']) {
                                     $clock_in_dt = new DateTime($row['clock_in_time']);
                                     $clock_in_time_only = $clock_in_dt->format('H:i');
-                                    $shift_start_dt = DateTime::createFromFormat('H:i', $shift_start);
+                                    $shift_start_dt = DateTime::createFromFormat('H:i', get_late_cutoff($row['clock_in_time'], $row['shift_hour'], $row['day_status']));
                                     if (!$shift_start_dt) $shift_start_dt = DateTime::createFromFormat('H:i:s', $shift_start . ':00');
                                     if ($shift_start_dt) {
                                         if ($clock_in_time_only > $shift_start_dt->format('H:i')) {
@@ -435,8 +437,9 @@ $today_short_breaks = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as
                                 $c_in_display = $row['clock_in_time'] ? date('H:i', strtotime($row['clock_in_time'])) : '--';
                                 $c_out_display = $row['clock_out_time'] ? date('H:i', strtotime($row['clock_out_time'])) : '--';
                                 
-                                echo "<td style='font-size: 13px; font-weight: 600; color: #475569;'>" . $c_in_display . "</td>";
-                                echo "<td style='font-size: 13px; font-weight: 600; color: #475569;'>" . $c_out_display . "</td>";
+                                echo "<td style='font-size: 13px; font-weight: 600; color: $late_status_color;'>" . $c_in_display . "</td>";
+                                $co_color = !$has_clocked_out ? '#475569' : (is_early_clock_out($row['clock_out_time'], $row['shift_hour'], $filter_date, $row['day_status'], $row['clock_in_time']) ? '#ef4444' : '#10b981');
+                                echo "<td style='font-size: 13px; font-weight: 600; color: $co_color;'>" . $c_out_display . "</td>";
                                 
                                 echo "<td><span class='badge' style='background: " . str_replace('#', 'rgba(', $late_status_color) . ",0.1); color: " . $late_status_color . ";'>" . $late_status_display . "</span></td>";
                                 echo "<td><span class='elapsed-text' style='color: " . ($late_status_display === 'Late' ? '#ef4444' : '#94a3b8') . "; font-weight: 700;'>" . $late_elapsed_display . "</span></td>";

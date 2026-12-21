@@ -224,8 +224,11 @@ if (isset($_GET['export_csv'])) {
                                 $duration_style = $is_ongoing ? "color: #d97706; font-weight: 700;" : "color: #059669; font-weight: 600;";
                                 echo "<tr>";
                                 echo "<td style='color: #0f172a; font-weight: 600;'>" . date('M d, Y', strtotime($row['clock_in'])) . "</td>";
-                                echo "<td style='font-weight: 500;'>" . date('H:i', strtotime($row['clock_in'])) . "</td>";
-                                echo "<td style='font-weight: 500;'>" . ($row['clock_out'] ? date('H:i', strtotime($row['clock_out'])) : '--') . "</td>";
+                                $day_shift = get_employee_shift_for_date($conn, $current_emp_id, $row['clock_in']);
+                                $ci_color = is_late_clock_in($row['clock_in'], $day_shift, $row['status']) ? '#ef4444' : '#10b981';
+                                echo "<td style='font-weight: 600; color: $ci_color;'>" . date('H:i', strtotime($row['clock_in'])) . "</td>";
+                                $co_color = empty($row['clock_out']) ? 'inherit' : (is_early_clock_out($row['clock_out'], $day_shift, $row['clock_in'], $row['status'], $row['clock_in']) ? '#ef4444' : '#10b981');
+                                echo "<td style='font-weight: 600; color: $co_color;'>" . ($row['clock_out'] ? date('H:i', strtotime($row['clock_out'])) : '--') . "</td>";
                                 echo "<td style='$duration_style'>" . $duration . " hrs" . ($is_ongoing ? " ⏳" : "") . "</td>";
                                 echo "<td><span class='badge " . ($is_ongoing ? "badge-ongoing" : "badge-ok") . "'>" . ($is_ongoing ? "Ongoing" : "Complete") . "</span></td>";
                                 echo "</tr>";

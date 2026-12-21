@@ -250,7 +250,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $error_message = "Shift change requests can only be submitted on Fridays.";
         } else {
         $requested_shift = mysqli_real_escape_string($conn, $_POST['requested_shift']);
-        $current_shift = $user_data['shift_hour'] ?? '09:00-18:00';
+        $week_only = (!empty($_POST['shift_duration']) && $_POST['shift_duration'] === 'week_only') ? 1 : 0;
+        $current_shift = get_employee_shift_for_date($conn, $user_data['emp_id'], date('Y-m-d'), $user_data['shift_hour'] ?? '09:00-18:00');
         
         $check_sql = "SELECT id FROM shift_change_requests WHERE emp_id = '{$user_data['emp_id']}' AND status = 'pending'";
         $check_res = mysqli_query($conn, $check_sql);
@@ -258,11 +259,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         if (mysqli_num_rows($check_res) > 0) {
             $error_message = "You already have a pending shift change request.";
         } else {
-            $insert_sql = "INSERT INTO shift_change_requests (emp_id, current_shift, requested_shift) VALUES ('{$user_data['emp_id']}', '$current_shift', '$requested_shift')";
+            $insert_sql = "INSERT INTO shift_change_requests (emp_id, current_shift, requested_shift, week_only) VALUES ('{$user_data['emp_id']}', '$current_shift', '$requested_shift', $week_only)";
             if (mysqli_query($conn, $insert_sql)) {
                 $emp_name_val = mysqli_real_escape_string($conn, $user_data['name'] ?? '');
                 $emp_id_val = mysqli_real_escape_string($conn, $user_data['emp_id']);
-                $alert_msg = mysqli_real_escape_string($conn, "$emp_name_val ($emp_id_val) requested a shift change from $current_shift to $requested_shift.");
+                $scope_label = $week_only ? " (for next week only)" : "";
+                $alert_msg = mysqli_real_escape_string($conn, "$emp_name_val ($emp_id_val) requested a shift change from $current_shift to $requested_shift$scope_label.");
                 mysqli_query($conn, "INSERT INTO system_alerts (message) VALUES ('$alert_msg')");
                 
                 $status_message = "Shift hour change requested successfully. Pending approval.";
@@ -677,7 +679,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             }
 
             $scheduled_shift_data = null;
-            $q_sch_shift = @mysqli_query($conn, "SELECT new_value, effective_date FROM scheduled_changes WHERE emp_id = '{$user_data['emp_id']}' AND change_type = 'shift_hour' AND applied = 0 AND effective_date >= CURDATE() ORDER BY id DESC LIMIT 1");
+            $q_sch_shift = @mysqli_query($conn, "SELECT new_value, effective_date FROM scheduled_changes WHERE emp_id = '{$user_data['emp_id']}' AND change_type = 'shift_hour' AND applied = 0 AND effective_date >= CURDATE() ORDER BY effective_date ASC, id DESC LIMIT 1");
             if ($q_sch_shift && mysqli_num_rows($q_sch_shift) > 0) {
                 $scheduled_shift_data = mysqli_fetch_assoc($q_sch_shift);
             }
@@ -757,6 +759,13 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                             <option value="08:00-17:00">08:00-17:00</option>
                             <option value="08:30-17:30">08:30-17:30</option>
                             <option value="09:00-18:00">09:00-18:00</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Schedule Duration</label>
+                        <select name="shift_duration" class="form-input custom-select" <?php echo $pending_shift_data ? 'disabled' : ''; ?>>
+                            <option value="ongoing">Starting Next Week (Until Changed)</option>
+                            <option value="week_only">For Next Week Only (1 Week, then revert)</option>
                         </select>
                     </div>
                     <?php if ($pending_shift_data): ?>

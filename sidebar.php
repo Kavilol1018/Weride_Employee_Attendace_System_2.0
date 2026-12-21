@@ -1142,6 +1142,15 @@ body.dark-mode .feed-mobile-badge {
         </a>
         <?php endif; ?>
 
+        <?php if ($role_slug === 'admin'): ?>
+        <!-- Notification Settings (Admin) -->
+        <a href="admin_notifications.php" style="text-decoration: none;">
+            <li class="nav-item <?php echo $current_page == 'admin_notifications.php' ? 'active' : ''; ?>">
+                <span>Notification Settings</span>
+            </li>
+        </a>
+        <?php endif; ?>
+
         <!-- Profile -->
         <li class="nav-item <?php echo $current_page == 'profile.php' ? 'active' : ''; ?>">
             <a href="profile.php"

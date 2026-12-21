@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $clock_out = mysqli_real_escape_string($conn, $_POST['clock_out']);
     $manual_hours = isset($_POST['work_hours']) && trim($_POST['work_hours']) !== '' ? floatval($_POST['work_hours']) : null;
     
-    $check = mysqli_query($conn, "SELECT id FROM attendance_logs WHERE emp_id = '$emp_id' AND `date` = '$date'");
+    $check = mysqli_query($conn, "SELECT id, status FROM attendance_logs WHERE emp_id = '$emp_id' AND `date` = '$date'");
     
     $clock_in_val = empty($clock_in) ? "NULL" : "'$date $clock_in'";
     $clock_out_val = empty($clock_out) ? "NULL" : "'$date $clock_out'";
@@ -70,26 +70,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     // Fetch employee shift to recalculate Late/Early flag
     $emp_shift_res = mysqli_query($conn, "SELECT shift_hour FROM employees WHERE emp_id = '$emp_id'");
     $emp_shift_row = mysqli_fetch_assoc($emp_shift_res);
-    $shift = !empty($emp_shift_row['shift_hour']) ? $emp_shift_row['shift_hour'] : '09:00-18:00';
-    $shift_parts = explode('-', $shift);
-    $shift_start = trim($shift_parts[0] ?? '09:00');
-    $shift_end = trim($shift_parts[1] ?? '18:00');
+    $shift = get_employee_shift_for_date($conn, $_POST['emp_id'], $_POST['date'], $emp_shift_row['shift_hour'] ?? null);
+    $old_row = $check ? mysqli_fetch_assoc($check) : null;
+    $day_status = $old_row['status'] ?? '';
 
-    $is_late = false;
-    if (!empty($clock_in)) {
-        $ci_time = date('H:i', strtotime($clock_in));
-        if ($ci_time > $shift_start) {
-            $is_late = true;
-        }
-    }
-
-    $is_early = false;
-    if (!empty($clock_out)) {
-        $co_time = date('H:i', strtotime($clock_out));
-        if ($co_time < $shift_end) {
-            $is_early = true;
-        }
-    }
+    // Approved half-days follow the same rules as the clock-in page and the reports
+    $is_late = is_late_clock_in($clock_in, $shift, $day_status);
+    $is_early = $clock_out_val !== 'NULL' && is_early_clock_out(trim($clock_out_val, "'"), $shift, $date, $day_status, empty($clock_in) ? null : "$date $clock_in");
 
     $new_flag = 'None';
     if ($is_late && $is_early) $new_flag = 'Both';

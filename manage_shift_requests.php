@@ -16,21 +16,38 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['shift_change_action'])
     $action = $_POST['action'];
     $requested_shift = mysqli_real_escape_string($conn, $_POST['requested_shift']);
 
+    $req_info_res = mysqli_query($conn, "SELECT current_shift, week_only, created_at FROM shift_change_requests WHERE id = $request_id LIMIT 1");
+    $req_info = $req_info_res ? mysqli_fetch_assoc($req_info_res) : null;
+    $is_week_only = !empty($req_info['week_only']);
+    $prev_shift = $req_info['current_shift'] ?? null;
+
     if ($action == 'approve') {
         mysqli_query($conn, "UPDATE shift_change_requests SET status = 'approved' WHERE id = $request_id");
         
-        if (date('N') == 5) { // If today is Friday
-            $next_monday = date('Y-m-d', strtotime('next monday'));
-            mysqli_query($conn, "INSERT INTO scheduled_changes (emp_id, change_type, new_value, effective_date) VALUES ('$emp_id', 'shift_hour', '$requested_shift', '$next_monday')");
-            $status_message = "Shift change request approved. It will take effect automatically on Monday.";
-            $msg = "Your request to change your shift hour to $requested_shift was approved and will take effect on Monday.";
+        // Requests are for the week after they were submitted. Approving on Friday, Saturday or Sunday
+        // must schedule that coming week, never change the week that is just ending.
+        $next_monday = date('Y-m-d', strtotime('next monday', strtotime($req_info['created_at'] ?? 'now')));
+        if ($next_monday > date('Y-m-d')) {
+            $week_end_sql = $is_week_only ? ("'" . date('Y-m-d', strtotime($next_monday . ' +6 days')) . "'") : "NULL";
+            record_employee_shift_change($conn, $_POST['emp_id'], $_POST['requested_shift'], $next_monday, $is_week_only, 'shift_request', $prev_shift);
+            mysqli_query($conn, "INSERT INTO scheduled_changes (emp_id, change_type, new_value, effective_date, week_end) VALUES ('$emp_id', 'shift_hour', '$requested_shift', '$next_monday', $week_end_sql)");
+            $duration_note = $is_week_only ? " for that week only (" . date('d M', strtotime($next_monday)) . " - " . date('d M', strtotime($next_monday . ' +6 days')) . ")" : "";
+            $status_message = "Shift change request approved. It will take effect on Monday$duration_note without affecting previous weeks.";
+            $msg = "Your request to change your shift hour to $requested_shift was approved and will take effect on Monday$duration_note.";
         } else {
+            $this_monday = date('Y-m-d', strtotime('monday this week'));
+            record_employee_shift_change($conn, $_POST['emp_id'], $_POST['requested_shift'], $this_monday, $is_week_only, 'shift_request', $prev_shift);
             mysqli_query($conn, "UPDATE employees SET shift_hour = '$requested_shift' WHERE emp_id = '$emp_id'");
-            $status_message = "Shift change request approved successfully.";
-            $msg = "Your request to change your shift hour to $requested_shift was approved.";
+            // Update only this week's logs so previous weeks' schedules stay unchanged
+            $week_end_bound = $is_week_only ? date('Y-m-d', strtotime($this_monday . ' +6 days')) : date('Y-m-d');
+            mysqli_query($conn, "UPDATE attendance_logs SET shift_hour = '$requested_shift' WHERE emp_id = '$emp_id' AND date >= '$this_monday' AND date <= '$week_end_bound'");
+            $duration_note = $is_week_only ? " for this week only" : "";
+            $status_message = "Shift change request approved$duration_note. Previous weeks remain unchanged.";
+            $msg = "Your request to change your shift hour to $requested_shift was approved$duration_note.";
         }
         
-        mysqli_query($conn, "INSERT INTO employee_notifications (emp_id, message) VALUES ('$emp_id', '$msg')");
+        $msg_esc = mysqli_real_escape_string($conn, $msg);
+        mysqli_query($conn, "INSERT INTO employee_notifications (emp_id, message) VALUES ('$emp_id', '$msg_esc')");
     } elseif ($action == 'reject') {
         mysqli_query($conn, "UPDATE shift_change_requests SET status = 'rejected' WHERE id = $request_id");
         $status_message = "Shift change request rejected.";
@@ -137,7 +154,12 @@ $shift_requests_result = mysqli_query($conn, $shift_requests_sql);
                                 <tr>
                                     <td><b class="text-slate-900" style=" font-size: 15px;"><?php echo htmlspecialchars($row['name']); ?></b><br><span class="text-slate-500" style=" font-weight: 600; font-size: 12px;">#<?php echo htmlspecialchars($row['emp_id']); ?></span></td>
                                     <td class="text-slate-500" style=" font-weight: 600;"><?php echo htmlspecialchars($row['current_shift']); ?></td>
-                                    <td class="text-slate-900" style=" font-weight: 700;"><?php echo htmlspecialchars($row['requested_shift']); ?></td>
+                                    <td class="text-slate-900" style=" font-weight: 700;">
+                                        <?php echo htmlspecialchars($row['requested_shift']); ?>
+                                        <?php if (!empty($row['week_only'])): ?>
+                                            <span style="display:inline-block; margin-left:6px; padding:2px 8px; border-radius:6px; font-size:11px; font-weight:600; background:#eff6ff; color:#2563eb;">1 Week Only</span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td><span class="badge bg-<?php echo strtolower($row['status']); ?>"><?php echo strtoupper($row['status']); ?></span></td>
                                     <td>
                                         <?php if ($row['status'] === 'pending'): ?>

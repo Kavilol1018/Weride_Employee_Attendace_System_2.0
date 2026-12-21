@@ -1,4 +1,3 @@
--- Active: 1779784392021@@127.0.0.1@3306
 <?php
 session_start();
 include __DIR__ . '/../db_connect.php';
@@ -62,10 +61,15 @@ if ($day_of_week < 6) { // Not a weekend
 }
 // ---------------------------
 
+// Only show the types the admin has switched on
+$notify = get_notification_settings($conn);
 $last_shown = $_SESSION['last_alert_id'];
 $query = mysqli_query($conn, "SELECT id, message FROM system_alerts WHERE id > $last_shown ORDER BY id ASC");
 while ($row = mysqli_fetch_assoc($query)) {
-    $alerts[] = $row['message'];
+    $type = get_alert_type($row['message']);
+    if ($type === null || $notify[$type]) {
+        $alerts[] = $row['message'];
+    }
     $_SESSION['last_alert_id'] = $row['id'];
 }
 

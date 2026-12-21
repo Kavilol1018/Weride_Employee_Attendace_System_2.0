@@ -83,8 +83,15 @@ if (isset($_POST['edit_employee'])) {
         $leave_sync_sql = ", annual_leave_balance = 0.0, sick_leave_balance = 0.0, hospitalization_leave_balance = 0.0";
     }
 
+    $old_emp_res = mysqli_query($conn, "SELECT emp_id, shift_hour FROM employees WHERE id='$edit_id' LIMIT 1");
+    $old_emp_row = $old_emp_res ? mysqli_fetch_assoc($old_emp_res) : null;
+
     $sql = "UPDATE employees SET emp_id='$emp_id', welabel_id='$welabel_id', name='$name', employment_type='$employment_type', role='$role', shift_hour='$shift_hour', lunch_window='$lunch_window', group_leader_id='$group_leader_id', onboarding_date=$onb_sql $leave_sync_sql WHERE id='$edit_id'";
     mysqli_query($conn, $sql);
+
+    if ($old_emp_row && ($old_emp_row['shift_hour'] ?? '') !== $_POST['shift_hour']) {
+        record_employee_shift_change($conn, $_POST['emp_id'], $_POST['shift_hour'] ?? '09:00-18:00', date('Y-m-d', strtotime('monday this week')), false, 'admin_edit', $old_emp_row['shift_hour'] ?? '09:00-18:00');
+    }
     
     $qs = $_SERVER['QUERY_STRING'] ? '?' . $_SERVER['QUERY_STRING'] : ''; header("Location: hr_employees.php" . $qs);
     exit();

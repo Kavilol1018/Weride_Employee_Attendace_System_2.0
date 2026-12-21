@@ -12,6 +12,8 @@ $end_date = isset($_GET['end_date']) ? mysqli_real_escape_string($conn, $_GET['e
 $search_name = isset($_GET['search_name']) ? mysqli_real_escape_string($conn, $_GET['search_name']) : '';
 
 $where_clause = "a.date BETWEEN '$start_date' AND '$end_date'";
+// Week Off and Public Holiday rows are calendar entries, not work: hide them unless the person clocked in or out that day
+$where_clause .= " AND NOT (COALESCE(a.status, '') IN ('WO', 'PH') AND a.clock_in IS NULL AND a.clock_out IS NULL)";
 if ($search_name) {
     $where_clause .= " AND e.name LIKE '%$search_name%'";
 }
@@ -20,11 +22,12 @@ if ($search_name) {
 $display_date = date('d/m/Y', strtotime($start_date)) . " - " . date('d/m/Y', strtotime($end_date));
 
 // Fetch report - per-day breakdown with clock in/out
-$report_sql = "SELECT e.emp_id, e.name, e.department,
+preload_employee_shift_history($conn);
+$report_sql = "SELECT e.emp_id, e.name, e.department, e.shift_hour as current_shift, a.late_reason,
                a.date,
                a.clock_in,
                a.clock_out,
-               a.work_hours
+               a.work_hours, a.status
                FROM employees e
                JOIN attendance_logs a ON e.emp_id = a.emp_id
                WHERE $where_clause
@@ -148,6 +151,14 @@ $report_result = mysqli_query($conn, $report_sql);
                             $wh = (float)$row['work_hours'];
                             $ci = !empty($row['clock_in']) ? date('H:i', strtotime($row['clock_in'])) : '--';
                             $co = !empty($row['clock_out']) ? date('H:i', strtotime($row['clock_out'])) : '--';
+                            // Compare with the shift that applied on that date, not the current shift
+                            $day_shift = get_employee_shift_for_date($conn, $row['emp_id'], $row['date'], $row['current_shift']);
+                            $is_late = is_late_clock_in($row['clock_in'], $day_shift, $row['status']);
+                            $green = 'background: #dcfce7; color: #166534;';
+                            $red = 'background: #fef2f2; color: #dc2626;';
+                            $grey = 'background: #e2e8f0; color: #475569;';
+                            $ci_style = empty($row['clock_in']) ? $grey : ($is_late ? $red : $green);
+                            $co_style = empty($row['clock_out']) ? $grey : (is_early_clock_out($row['clock_out'], $day_shift, $row['date'], $row['status'], $row['clock_in']) ? $red : $green);
                         ?>
                         <tr>
                             <td style="font-weight: 500;" class="text-muted"><?= htmlspecialchars($row['emp_id']) ?></td>
@@ -155,10 +166,13 @@ $report_result = mysqli_query($conn, $report_sql);
                             <td class="text-muted"><?= htmlspecialchars($row['department'] ?? 'General') ?></td>
                             <td style="font-weight: 600; color: #475569;"><?= date('d M Y', strtotime($row['date'])) ?></td>
                             <td>
-                                <span style="background: #dcfce7; color: #166534; padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: 600;"><?= $ci ?></span>
+                                <span title="Shift: <?= htmlspecialchars($day_shift) ?>" style="<?= $ci_style ?> padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: 600;"><?= $ci ?></span>
+                                <?php if ($is_late && !empty($row['late_reason'])): ?>
+                                    <div class="text-muted" style="font-size: 12px; margin-top: 6px; max-width: 220px; overflow-wrap: anywhere;"><?= htmlspecialchars($row['late_reason']) ?></div>
+                                <?php endif; ?>
                             </td>
                             <td>
-                                <span style="background: #fef2f2; color: #991b1b; padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: 600;"><?= $co ?></span>
+                                <span title="Shift: <?= htmlspecialchars($day_shift) ?>" style="<?= $co_style ?> padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: 600;"><?= $co ?></span>
                             </td>
                             <td>
                                 <?php if($wh < 7): ?>

@@ -51,11 +51,30 @@ $sql_scr = "CREATE TABLE IF NOT EXISTS `shift_change_requests` (
     `emp_id` VARCHAR(50) NOT NULL,
     `current_shift` VARCHAR(20) NOT NULL,
     `requested_shift` VARCHAR(20) NOT NULL,
+    `week_only` TINYINT(1) NOT NULL DEFAULT 0,
     `status` ENUM('pending', 'approved', 'rejected') DEFAULT 'pending',
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;";
 mysqli_query($conn, $sql_scr);
+$scr_cols_res = @mysqli_query($conn, "SHOW COLUMNS FROM shift_change_requests LIKE 'week_only'");
+if ($scr_cols_res && mysqli_num_rows($scr_cols_res) === 0) {
+    @mysqli_query($conn, "ALTER TABLE shift_change_requests ADD COLUMN week_only TINYINT(1) NOT NULL DEFAULT 0 AFTER requested_shift");
+}
+
+// 3.55 Create employee_shift_history table for per-week shift tracking
+$sql_esh = "CREATE TABLE IF NOT EXISTS `employee_shift_history` (
+    `id` INT(11) NOT NULL AUTO_INCREMENT,
+    `emp_id` VARCHAR(50) NOT NULL,
+    `shift_hour` VARCHAR(20) NOT NULL DEFAULT '09:00-18:00',
+    `effective_from` DATE NOT NULL,
+    `effective_to` DATE DEFAULT NULL,
+    `source` VARCHAR(50) DEFAULT 'migration',
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    INDEX `idx_emp_dates` (`emp_id`, `effective_from`, `effective_to`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;";
+mysqli_query($conn, $sql_esh);
 
 // 3.6 Create access_logs table if missing
 $sql_access = "CREATE TABLE IF NOT EXISTS `access_logs` (
@@ -176,7 +195,9 @@ $att_columns = [
     'work_hours' => "ALTER TABLE attendance_logs ADD COLUMN work_hours DECIMAL(5,2) DEFAULT 0.00",
     'notes' => "ALTER TABLE attendance_logs ADD COLUMN notes TEXT DEFAULT NULL",
     'flag' => "ALTER TABLE attendance_logs ADD COLUMN flag ENUM('None', 'Late', 'Early', 'Both') DEFAULT 'None'",
-    'source' => "ALTER TABLE attendance_logs ADD COLUMN source ENUM('manual','leave_form') NOT NULL DEFAULT 'manual'"
+    'source' => "ALTER TABLE attendance_logs ADD COLUMN source ENUM('manual','leave_form') NOT NULL DEFAULT 'manual'",
+    'shift_hour' => "ALTER TABLE attendance_logs ADD COLUMN shift_hour VARCHAR(20) DEFAULT NULL AFTER status",
+    'late_reason' => "ALTER TABLE attendance_logs ADD COLUMN late_reason TEXT DEFAULT NULL AFTER flag"
 ];
 
 $att_cols_res = mysqli_query($conn, "SHOW COLUMNS FROM attendance_logs");
@@ -219,3 +240,16 @@ foreach ($leave_columns as $col => $alter_sql) {
     }
 }
 @mysqli_query($conn, "ALTER TABLE leave_requests MODIFY COLUMN status ENUM('pending', 'pending_hr', 'approved', 'rejected', 'cancelled') DEFAULT 'pending'");
+
+// Settings table (also stores the admin's notification on/off switches)
+mysqli_query($conn, "CREATE TABLE IF NOT EXISTS `system_settings` (
+    `setting_key` VARCHAR(50) NOT NULL,
+    `setting_value` VARCHAR(50) DEFAULT NULL,
+    PRIMARY KEY (`setting_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+
+// Remembers that a long lunch was already announced (short_breaks has the same column)
+$lb_col_res = @mysqli_query($conn, "SHOW COLUMNS FROM lunch_breaks LIKE 'overtime_notified'");
+if ($lb_col_res && mysqli_num_rows($lb_col_res) === 0) {
+    @mysqli_query($conn, "ALTER TABLE lunch_breaks ADD COLUMN overtime_notified TINYINT(1) NOT NULL DEFAULT 0");
+}

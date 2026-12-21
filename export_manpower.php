@@ -53,7 +53,7 @@ $manpower_sql = "
         COALESCE(lb.break_id, sb.id) as break_id,
         (SELECT status FROM attendance_logs WHERE emp_id = e.emp_id AND date = '$filter_date' AND status = 'A' LIMIT 1) as absent_status,
         (SELECT clock_in FROM attendance_logs WHERE emp_id = e.emp_id AND date = '$filter_date' LIMIT 1) as clock_in_time,
-        (SELECT clock_out FROM attendance_logs WHERE emp_id = e.emp_id AND date = '$filter_date' LIMIT 1) as clock_out_time,
+        (SELECT clock_out FROM attendance_logs WHERE emp_id = e.emp_id AND date = '$filter_date' LIMIT 1) as clock_out_time, (SELECT status FROM attendance_logs WHERE emp_id = e.emp_id AND date = '$filter_date' LIMIT 1) as day_status,
         (SELECT leave_type FROM leave_requests WHERE emp_id = e.emp_id AND status = 'approved' AND start_date <= '$filter_date' AND end_date >= '$filter_date' LIMIT 1) as leave_status,
         (SELECT SUM(TIMESTAMPDIFF(SECOND, break_start, COALESCE(break_end, NOW()))) FROM short_breaks WHERE emp_id = e.emp_id AND DATE(break_start) = '$filter_date') as total_sb_elapsed_sec,
         (SELECT SUM(TIMESTAMPDIFF(SECOND, break_start, COALESCE(break_end, NOW()))) FROM lunch_breaks WHERE employee_id = e.emp_id AND DATE(break_start) = '$filter_date') as total_lb_elapsed_sec,
@@ -68,7 +68,8 @@ $manpower_result = mysqli_query($conn, $manpower_sql);
 
 if ($manpower_result && mysqli_num_rows($manpower_result) > 0) {
     while ($row = mysqli_fetch_assoc($manpower_result)) {
-        $shift_parts = explode('-', $row['shift_hour'] ?? '09:00 - 18:00');
+        $row['shift_hour'] = get_employee_shift_for_date($conn, $row['emp_id'], $filter_date, $row['shift_hour']);
+        $shift_parts = explode('-', $row['shift_hour']);
         $shift_start = trim($shift_parts[0]);
         
         $late_status_display = '--';
@@ -77,7 +78,7 @@ if ($manpower_result && mysqli_num_rows($manpower_result) > 0) {
         if ($row['clock_in_time']) {
             $clock_in_dt = new DateTime($row['clock_in_time']);
             $clock_in_time_only = $clock_in_dt->format('H:i');
-            $shift_start_dt = DateTime::createFromFormat('H:i', $shift_start);
+            $shift_start_dt = DateTime::createFromFormat('H:i', get_late_cutoff($row['clock_in_time'], $row['shift_hour'], $row['day_status']));
             if (!$shift_start_dt) $shift_start_dt = DateTime::createFromFormat('H:i:s', $shift_start . ':00');
             if ($shift_start_dt) {
                 if ($clock_in_time_only > $shift_start_dt->format('H:i')) {

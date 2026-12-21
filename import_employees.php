@@ -118,7 +118,7 @@ function process_employee_row(mysqli $conn, array $data_row, array &$imported_ac
     }
     
     // Check if employee already exists by name or welabel_id
-    $check_query = "SELECT id, emp_id FROM employees WHERE name = '$name_safe'";
+    $check_query = "SELECT id, emp_id, shift_hour FROM employees WHERE name = '$name_safe'";
     if (!empty($welabel_id)) {
         $check_query .= " OR welabel_id = '$welabel_safe'";
     }
@@ -144,8 +144,11 @@ function process_employee_row(mysqli $conn, array $data_row, array &$imported_ac
         if ($shift_end) $update_q .= ", shift_end='$shift_end'";
             
         $update_q .= " WHERE id=$id";
-        mysqli_query($conn, $update_q);
-        
+        if (mysqli_query($conn, $update_q) && ($row['shift_hour'] ?? '') !== stripslashes($shift_safe)) {
+            // Keep previous weeks on their old schedule
+            record_employee_shift_change($conn, $row['emp_id'], stripslashes($shift_safe), date('Y-m-d', strtotime('monday this week')), false, 'import', $row['shift_hour'] ?: '09:00-18:00');
+        }
+
         $imported_accounts[] = [
             'name' => $name_safe,
             'emp_id' => $row['emp_id'],

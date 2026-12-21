@@ -36,7 +36,8 @@ while($e = mysqli_fetch_assoc($emp_dropdown_res)){
 mysqli_query($conn, "UPDATE system_alerts SET is_read = 1 WHERE is_read = 0");
 
 // Fetch violations
-$violation_sql = "SELECT a.*, e.name, e.department, e.shift_hour 
+preload_employee_shift_history($conn);
+$violation_sql = "SELECT a.*, e.name, e.department, e.shift_hour as current_shift
                   FROM attendance_logs a 
                   JOIN employees e ON a.emp_id = e.emp_id 
                   WHERE a.date BETWEEN '$start_date' AND '$end_date' 
@@ -167,6 +168,7 @@ $violation_result = mysqli_query($conn, $violation_sql);
                         <th>Clock In</th>
                         <th>Clock Out</th>
                         <th>Violation</th>
+                        <th>Late Reason</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -174,14 +176,12 @@ $violation_result = mysqli_query($conn, $violation_sql);
                     $violations_rendered = 0;
                     if(mysqli_num_rows($violation_result) > 0): 
                         while($row = mysqli_fetch_assoc($violation_result)): 
-                            // Validate whether flag is legitimately Late or Early against employee's shift_hour
-                            $shift = !empty($row['shift_hour']) ? $row['shift_hour'] : '09:00-18:00';
-                            $shift_parts = explode('-', $shift);
-                            $shift_start = trim($shift_parts[0] ?? '09:00');
-                            $shift_end = trim($shift_parts[1] ?? '18:00');
+                            // Validate the flag against the shift that applied on that date, so a later shift change never rewrites old weeks
+                            $shift = get_employee_shift_for_date($conn, $row['emp_id'], $row['date'], $row['current_shift']);
+                            $shift_end = get_shift_bounds($shift)[1];
 
-                            $is_late = ($row['clock_in'] && date('H:i', strtotime($row['clock_in'])) > $shift_start);
-                            $is_early = ($row['clock_out'] && date('H:i', strtotime($row['clock_out'])) < $shift_end);
+                            $is_late = is_late_clock_in($row['clock_in'], $shift, $row['status']);
+                            $is_early = is_early_clock_out($row['clock_out'], $shift, $row['date'], $row['status'], $row['clock_in']);
 
                             $expected_flag = 'None';
                             if ($is_late && $is_early) $expected_flag = 'Both';
@@ -206,7 +206,7 @@ $violation_result = mysqli_query($conn, $violation_sql);
                                 <div class="text-slate-500" style="font-size: 12px; "><?= htmlspecialchars($row['emp_id']) ?></div>
                             </td>
                             <td><?= htmlspecialchars($row['department'] ?? 'General') ?></td>
-                            <td style="color: <?= in_array($row['flag'], ['Late', 'Both']) ? '#d97706' : '#10b981' ?>; font-weight: 600;">
+                            <td style="color: <?= in_array($row['flag'], ['Late', 'Both']) ? '#ef4444' : '#10b981' ?>; font-weight: 600;">
                                 <?= $row['clock_in'] ? date('H:i', strtotime($row['clock_in'])) : '-' ?>
                             </td>
                             <td style="color: <?= in_array($row['flag'], ['Early', 'Both']) ? '#ef4444' : '#10b981' ?>; font-weight: 600;">
@@ -224,13 +224,14 @@ $violation_result = mysqli_query($conn, $violation_sql);
                                     <span class="badge"><?= htmlspecialchars($row['flag']) ?></span>
                                 <?php endif; ?>
                             </td>
+                            <td style="max-width: 260px; overflow-wrap: anywhere;"><?= ($is_late && !empty($row['late_reason'])) ? htmlspecialchars($row['late_reason']) : '-' ?></td>
                         </tr>
                         <?php endwhile; ?>
                     <?php endif; ?>
                     
                     <?php if ($violations_rendered === 0): ?>
                         <tr>
-                            <td colspan="6" class="text-slate-500" style="text-align: center; padding: 40px; ">
+                            <td colspan="7"class="text-slate-500" style="text-align: center; padding: 40px; ">
                                 <div style="font-size: 40px; margin-bottom: 10px;">🎉</div>
                                 <div style="font-weight: 600; font-size: 16px;">No violations found!</div>
                                 <div style="font-size: 14px; margin-top: 5px;">All check-ins and check-outs are within standard times.</div>

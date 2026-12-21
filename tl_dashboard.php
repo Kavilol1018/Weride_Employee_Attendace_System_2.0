@@ -15,7 +15,7 @@ $lunch_window = $emp_data['lunch_window'] ?? '12:00-13:00';
 $employee_name = $emp_data['name'] ?? "Employee #" . $current_employee_id;
 $al_bal = $emp_data['annual_leave_balance'] ?? 8;
 $sl_bal = $emp_data['sick_leave_balance'] ?? 14;
-$shift_hour = $emp_data['shift_hour'] ?? '09:00-18:00';
+$shift_hour = get_employee_shift_for_date($conn, $current_employee_id, date('Y-m-d'), $emp_data['shift_hour'] ?? null);
 
 // FETCH TOTAL APPROVED OVERRIDE DURATION TODAY
 $override_query_limit = mysqli_query($conn, "SELECT SUM(duration) as total_override FROM break_override_requests WHERE emp_id = '$current_employee_id' AND status = 'approved' AND DATE(created_at) = CURDATE()");
@@ -104,23 +104,29 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             exit();
         }
         
-        // Get employee data if not already fetched
-            $emp_data_res = mysqli_query($conn, "SELECT shift_hour FROM employees WHERE emp_id = '$current_employee_id'");
-            $emp_data = mysqli_fetch_assoc($emp_data_res);
-            $shift = !empty($emp_data['shift_hour']) ? $emp_data['shift_hour'] : '09:00-18:00';
-            $shift_parts = explode('-', $shift);
-            $shift_start = trim($shift_parts[0]);
-            
-            $is_late = (date('H:i') > $shift_start);
+            $is_late = is_late_clock_in(date('H:i'), $shift_hour, $today_att['status'] ?? '');
             $flag = $is_late ? 'Late' : 'None';
             $status = 'P';
-            
+            $late_reason = is_string($_POST['late_reason'] ?? null) ? mb_substr(trim($_POST['late_reason']), 0, 500) : '';
+
+            // A late first clock-in is refused until a reason is given
+            if (!$has_clocked_in && $is_late && $late_reason === '') {
+                header("Location: tl_dashboard.php?late=1&msg=" . urlencode("You are late. Please enter a reason to clock in."));
+                exit();
+            }
+            $late_reason_sql = $is_late ? "'" . mysqli_real_escape_string($conn, $late_reason) . "'" : "NULL";
+            $shift_sql = mysqli_real_escape_string($conn, $shift_hour);
+
             if ($has_clocked_in) {
                 // Re-clock-in: only clear clock_out, preserve original clock_in and any half-day leave status
                 mysqli_query($conn, "UPDATE attendance_logs SET clock_out = NULL, status = IF(status LIKE '0.5%' OR status = 'HD', status, '$status') WHERE emp_id = '$current_employee_id' AND date = CURDATE()");
             } else {
                 // First clock-in of the day
-                mysqli_query($conn, "INSERT INTO attendance_logs (emp_id, date, clock_in, clock_out, status, flag) VALUES ('$current_employee_id', CURDATE(), NOW(), NULL, '$status', '$flag') ON DUPLICATE KEY UPDATE clock_in = NOW(), clock_out = NULL, status = IF(status LIKE '0.5%' OR status = 'HD', status, '$status'), flag = '$flag'");
+                $clock_in_ok = mysqli_query($conn, "INSERT INTO attendance_logs (emp_id, date, clock_in, clock_out, status, flag, shift_hour, late_reason) VALUES ('$current_employee_id', CURDATE(), NOW(), NULL, '$status', '$flag', '$shift_sql', $late_reason_sql) ON DUPLICATE KEY UPDATE clock_in = NOW(), clock_out = NULL, status = IF(status LIKE '0.5%' OR status = 'HD', status, '$status'), flag = '$flag', shift_hour = '$shift_sql', late_reason = $late_reason_sql");
+                if (!$clock_in_ok) {
+                    header("Location: tl_dashboard.php?msg=" . urlencode("Clock In failed. Please try again or contact your manager."));
+                    exit();
+                }
                 if ($is_late) {
                     $alert_msg = mysqli_real_escape_string($conn, "$employee_name ($current_employee_id) has clocked in late at " . date('H:i') . ".");
                     mysqli_query($conn, "INSERT INTO system_alerts (message) VALUES ('$alert_msg')");
@@ -141,13 +147,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             exit();
         }
         if ($has_clocked_in) {
-            $emp_data_res = mysqli_query($conn, "SELECT shift_hour FROM employees WHERE emp_id = '$current_employee_id'");
-            $emp_data = mysqli_fetch_assoc($emp_data_res);
-            $shift = !empty($emp_data['shift_hour']) ? $emp_data['shift_hour'] : '09:00-18:00';
-            $shift_parts = explode('-', $shift);
-            $shift_end = isset($shift_parts[1]) ? trim($shift_parts[1]) : '18:00';
+            $shift_end = get_shift_bounds($shift_hour)[1];
             
-            $is_early = (date('H:i') < $shift_end);
+            $is_early = is_early_clock_out(date('Y-m-d H:i:s'), $shift_hour, date('Y-m-d'), $today_att['status'] ?? '', $today_att['clock_in'] ?? null);
             
 
 
@@ -700,7 +702,7 @@ $vio_data_values = array_values($vio_data);
             <div class="page-title">Welcome back, <?php echo htmlspecialchars($employee_name); ?> 👋</div>
             <div class="topbar-right">
                 <?php if (!$has_clocked_in || $has_clocked_out): ?>
-                    <form method="POST" action="" style="display:inline; margin-right: 8px;">
+                    <form method="POST" action="" id="clockInForm" style="display:inline; margin-right: 8px;">
                         <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                         <button type="submit" name="clock_in" class="btn-primary">
                             <?php echo $has_clocked_out ? 'Clock In Again' : 'Clock In (Start Day)'; ?>
@@ -781,7 +783,8 @@ $vio_data_values = array_values($vio_data);
                             <?php 
                                 $ci = !empty($today_att['clock_in']) ? date('H:i', strtotime($today_att['clock_in'])) : '--:--';
                                 $co = !empty($today_att['clock_out']) ? date('H:i', strtotime($today_att['clock_out'])) : '--:--';
-                                echo "IN: $ci <br> OUT: $co";
+                                $ci_color = is_late_clock_in($today_att['clock_in'] ?? null, $shift_hour, $today_att['status'] ?? '') ? '#ef4444' : '#10b981';
+                                echo "<span style='color: $ci_color;'>IN: $ci</span> <br> <span style='color: " . (is_early_clock_out($today_att['clock_out'] ?? null, $shift_hour, date('Y-m-d'), $today_att['status'] ?? '', $today_att['clock_in'] ?? null) ? '#ef4444' : '#10b981') . ";'>OUT: $co</span>";
                             ?>
                         </div>
                     </div>
@@ -1414,5 +1417,6 @@ $vio_data_values = array_values($vio_data);
             }
         });
     </script>
+    <?php include __DIR__ . '/late_clock_in_modal.php'; ?>
 </body>
 </html>
