@@ -137,7 +137,10 @@ if (isset($_POST['reset_password'])) {
     $sql = "UPDATE employees SET password='$new_password' WHERE id='$reset_id'";
     mysqli_query($conn, $sql);
     
-    $qs = $_SERVER['QUERY_STRING'] ? '&' . $_SERVER['QUERY_STRING'] : ''; header("Location: admin_employees.php?msg=" . urlencode("Password reset to 'password123'") . $qs);
+    $params = $_GET;
+    unset($params['msg'], $params['error']);
+    $qs = !empty($params) ? '&' . http_build_query($params) : '';
+    header("Location: admin_employees.php?msg=" . urlencode("Password reset to 'password123'") . $qs);
     exit();
 }
 ?>
@@ -501,10 +504,10 @@ if (isset($_POST['reset_password'])) {
                                             Actions ▼
                                         </button>
                                         <div class='dropdown-content'>
-                                            <button type='button' onclick='openDetailsModal(\"" . htmlspecialchars($row['emp_id']) . "\", \"" . htmlspecialchars(addslashes($row['name'])) . "\", \"" . htmlspecialchars($row['employment_type']) . "\", \"" . htmlspecialchars($row['onboarding_date'] ?? '-') . "\", " . ($row['annual_leave_balance'] ?? 8) . ", " . ($row['sick_leave_balance'] ?? 14) . ", \"" . htmlspecialchars(['employee'=>'Data Annotator','qa'=>'Quality Assurance','tl'=>'Team Leader','gl'=>'Group Leader','hr'=>'Human Resources','admin'=>'Administrator'][strtolower($row['role'] ?? '')] ?? ($row['role'] ?? '')) . "\", \"" . htmlspecialchars($row['lunch_window'] ?? '') . "\", \"" . htmlspecialchars($row['shift_hour'] ?? '09:00-18:00') . "\", " . ($row['unpaid_leave_balance'] ?? 0) . ", " . ($row['hospitalization_leave_balance'] ?? 60) . ")'>ℹ️ Details</button>
+                                            <button type='button' onclick='openDetailsModal(" . htmlspecialchars(json_encode($row['emp_id']), ENT_QUOTES, 'UTF-8') . ", " . htmlspecialchars(json_encode($row['name'] ?? ''), ENT_QUOTES, 'UTF-8') . ", " . htmlspecialchars(json_encode($row['employment_type']), ENT_QUOTES, 'UTF-8') . ", " . htmlspecialchars(json_encode($row['onboarding_date'] ?? '-'), ENT_QUOTES, 'UTF-8') . ", " . ($row['annual_leave_balance'] ?? 8) . ", " . ($row['sick_leave_balance'] ?? 14) . ", " . htmlspecialchars(json_encode(['employee'=>'Data Annotator','qa'=>'Quality Assurance','tl'=>'Team Leader','gl'=>'Group Leader','hr'=>'Human Resources','admin'=>'Administrator'][strtolower($row['role'] ?? '')] ?? ($row['role'] ?? '')), ENT_QUOTES, 'UTF-8') . ", " . htmlspecialchars(json_encode($row['lunch_window'] ?? ''), ENT_QUOTES, 'UTF-8') . ", " . htmlspecialchars(json_encode($row['shift_hour'] ?? '09:00-18:00'), ENT_QUOTES, 'UTF-8') . ", " . ($row['unpaid_leave_balance'] ?? 0) . ", " . ($row['hospitalization_leave_balance'] ?? 60) . ")'>ℹ️ Details</button>
                                             <button type='button' onclick='openEditModal(" . htmlspecialchars(json_encode($row), ENT_QUOTES, 'UTF-8') . ")'>✏️ Edit</button>
-                                            <button type='button' onclick='resetPassword(" . $row['id'] . ", \"" . htmlspecialchars(addslashes($row['name'])) . "\")'>🔑 Reset Pwd</button>
-                                            <button type='button' class='danger-item' onclick='deleteEmployee(" . $row['id'] . ", \"" . htmlspecialchars(addslashes($row['name'])) . "\")'>🗑️ Delete</button>
+                                            <button type='button' onclick='resetPassword(" . (int)$row['id'] . ", " . htmlspecialchars(json_encode($row['name'] ?? ''), ENT_QUOTES, 'UTF-8') . ")'>🔑 Reset Pwd</button>
+                                            <button type='button' class='danger-item' onclick='deleteEmployee(" . (int)$row['id'] . ", " . htmlspecialchars(json_encode($row['name'] ?? ''), ENT_QUOTES, 'UTF-8') . ")'>🗑️ Delete</button>
                                         </div>
                                     </div>
                                 </td>";
@@ -516,6 +519,7 @@ if (isset($_POST['reset_password'])) {
                         ?>
                     </tbody>
                 </table>
+                </form>
             </div>
         </div>
     </main>
@@ -867,6 +871,13 @@ if (isset($_POST['reset_password'])) {
             });
         });
     </script>
+
+    <?php if (isset($_GET['msg'])): ?>
+        <div class="toast toast-success" id="successToastMsg">✅ <?php echo htmlspecialchars($_GET['msg']); ?></div>
+        <script>
+            setTimeout(() => { document.getElementById('successToastMsg').style.display = 'none'; }, 3000);
+        </script>
+    <?php endif; ?>
 
     <?php if (isset($_GET['error'])): ?>
         <div class="toast toast-error" id="errorToastMsg"><?php echo htmlspecialchars($_GET['error']); ?></div>
