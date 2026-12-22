@@ -145,18 +145,6 @@
 
     sessionStorage.setItem('weride_session_booted', '1');
 
-    // Setup global persistent audio
-    let audio = window.werideBootAudio;
-    if (!audio) {
-        audio = new Audio('/assets/audio/weride_boot.mp3');
-        audio.preload = 'auto';
-        window.werideBootAudio = audio;
-    }
-
-    // Detect iOS devices (iPhone, iPad, iPod)
-    const isIos = /iphone|ipad|ipod/.test(navigator.userAgent.toLowerCase()) || 
-                  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-
     function createAndRunIntro() {
         if (document.getElementById('weride-intro-screen')) return;
 
@@ -168,9 +156,6 @@
                 <img src="/pic/logo_only.png" alt="WeRide" class="weride-intro-logo-img">
                 <div class="weride-intro-brand">WeRide</div>
             </div>
-            <div class="weride-intro-prompt" id="weride-intro-prompt">
-                <span>Tap to Enter</span>
-            </div>
         `;
 
         (document.body || document.documentElement).appendChild(introScreen);
@@ -181,11 +166,6 @@
             if (transitionTriggered) return;
             transitionTriggered = true;
 
-            // Start audio immediately (plays with 100% volume since user tapped or browser permitted)
-            if (audio) {
-                audio.play().catch(() => {});
-            }
-
             // Smooth zoom and fade out to web
             introScreen.classList.add('intro-fading');
 
@@ -194,24 +174,9 @@
             }, 1000);
         }
 
-        // Tap/click anywhere on screen triggers immediate zoom & fade out + sound
-        introScreen.addEventListener('click', runZoomAndFadeOut, { once: true });
+        // Tap anywhere skips the logo; otherwise it fades on its own (no sound, no tap needed)
         introScreen.addEventListener('pointerdown', runZoomAndFadeOut, { once: true });
-        introScreen.addEventListener('touchstart', runZoomAndFadeOut, { once: true });
-
-        if (isIos) {
-            // ONLY for iOS: Logo stays paused with "Tap to Enter" prompt waiting for user tap!
-            // When tapped anywhere, the sound plays at 100% fidelity without any browser restriction!
-            const prompt = document.getElementById('weride-intro-prompt');
-            if (prompt) prompt.style.display = 'inline-flex';
-        } else {
-            // For all non-iOS devices (Android, PC, Mac, Desktop):
-            // Prompt is NEVER shown. Plays audio automatically and zooms/fades into the web smoothly!
-            if (audio) {
-                audio.play().catch(() => {});
-            }
-            setTimeout(runZoomAndFadeOut, 600);
-        }
+        setTimeout(runZoomAndFadeOut, 600);
     }
 
     // Attach immediately without waiting
