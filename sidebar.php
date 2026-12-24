@@ -1149,6 +1149,14 @@ body.dark-mode .feed-mobile-badge {
                 <span>Notification Settings</span>
             </li>
         </a>
+
+        <!-- Office Equipment Tracker (Admin): live shared tracker, opens in a new tab -->
+        <a href="https://claude.ai/artifact/Pfgitob7Q8bo3mapuiZPBy" target="_blank" rel="noopener" style="text-decoration: none;">
+            <li class="nav-item" style="display: flex; align-items: center; justify-content: space-between;">
+                <span>Office Equipment</span>
+                <span style="font-size: 12px; opacity: .7;">↗</span>
+            </li>
+        </a>
         <?php endif; ?>
 
         <!-- Profile -->
