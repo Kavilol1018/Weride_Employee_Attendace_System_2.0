@@ -1150,11 +1150,10 @@ body.dark-mode .feed-mobile-badge {
             </li>
         </a>
 
-        <!-- Office Equipment Tracker (Admin): live shared tracker, opens in a new tab -->
-        <a href="https://claude.ai/artifact/Pfgitob7Q8bo3mapuiZPBy" target="_blank" rel="noopener" style="text-decoration: none;">
-            <li class="nav-item" style="display: flex; align-items: center; justify-content: space-between;">
+        <!-- Office Equipment Tracker (Admin): data stored in this site's MySQL database -->
+        <a href="equipment_tracker.php" style="text-decoration: none;">
+            <li class="nav-item <?php echo $current_page == 'equipment_tracker.php' ? 'active' : ''; ?>">
                 <span>Office Equipment</span>
-                <span style="font-size: 12px; opacity: .7;">↗</span>
             </li>
         </a>
         <?php endif; ?>
