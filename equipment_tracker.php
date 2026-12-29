@@ -179,15 +179,23 @@ button:hover{background:rgba(255,255,255,.1)}button:active{transform:scale(.97)}
 .ctl3{position:absolute;left:12px;bottom:12px;display:flex;gap:6px;z-index:2;flex-wrap:wrap}
 .ctl3 button{min-height:38px;font-size:13px;border-radius:10px}
 .povtip{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:3;font-size:12px;color:#e9eef5;background:rgba(10,14,20,.7);padding:6px 12px;border-radius:99px;white-space:nowrap}
-#povhud .pad{position:absolute;right:14px;bottom:14px;z-index:3;display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,44px);gap:6px}
+#povhud .pad{position:absolute;right:14px;bottom:14px;z-index:3;display:grid;grid-template-columns:repeat(4,44px);grid-template-rows:repeat(2,44px);gap:6px}
 #povhud .pad button{min-height:44px;border-radius:12px;font-size:16px;background:rgba(20,26,36,.75);color:#fff;border:1px solid rgba(255,255,255,.15);touch-action:none}
-#povhud .pad [data-k=f]{grid-column:2}#povhud .pad [data-k=l]{grid-column:1;grid-row:2}#povhud .pad [data-k=b]{grid-column:2;grid-row:2}#povhud .pad [data-k=r]{grid-column:3;grid-row:2}
+#povhud .pad [data-k=f]{grid-column:2}#povhud .pad [data-k=l]{grid-column:1;grid-row:2}#povhud .pad [data-k=b]{grid-column:2;grid-row:2}#povhud .pad [data-k=r]{grid-column:3;grid-row:2}#povhud .pad [data-k=up]{grid-column:4;grid-row:1}#povhud .pad [data-k=dn]{grid-column:4;grid-row:2}
 #povexit{position:absolute;left:12px;bottom:12px;z-index:3;min-height:36px;border-radius:10px;padding:0 14px}
+#povcam{position:absolute;left:12px;bottom:56px;z-index:3;min-height:36px;border-radius:10px;padding:0 14px}
+#povcam,#povexit{background:rgba(14,20,30,.82);color:#fff;border:1px solid rgba(255,255,255,.18)}
 #v3.pov .ctl3,#v3.pov .hint3{display:none}
 @media (hover:hover) and (pointer:fine){#povhud .pad{display:none}}
 @media (max-width:700px){.povtip{bottom:auto;top:10px;white-space:normal;width:86%;text-align:center}}
 .hint3{position:absolute;right:14px;bottom:14px;font-size:12px;color:var(--mute);z-index:2}
 .list{padding:4px}
+.lfil{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;padding:10px 10px 12px;border-bottom:1px solid var(--line)}
+.lfil label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--mute)}
+.lfil select{min-height:36px;width:auto;min-width:118px;text-align:left;font-size:14px;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;padding:0 8px}
+.lfil select.on{border-color:var(--ac);color:var(--ac);font-weight:600}
+#lfn{margin-left:auto;align-self:center;font-size:13px;color:var(--mute);white-space:nowrap}
+@media (max-width:700px){.lfil label{flex:1 1 calc(50% - 8px)}.lfil select{width:100%}#lfn{margin-left:0}}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 th{font-size:12px;color:var(--mute);font-weight:600;position:sticky;top:0}
@@ -216,10 +224,10 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
     <canvas id="cv" aria-label="3D model of the office floor. Drag to orbit, scroll or pinch to zoom, tap a desk to open it."></canvas>
     <div id="v3msg">Loading 3D view…</div>
     <div class="tip glass" id="tip"></div>
-    <div class="ctl3"><button id="c3top">Top view</button><button id="c3iso">Angled</button><button id="c3spin" aria-pressed="false">Auto-rotate</button><button id="c3pov" aria-pressed="false">Walk (POV)</button></div><div id="povhud" hidden><div class="povtip">W A S D or arrows to walk · Shift to run · click, then move the mouse to turn · Esc to stop</div><div class="pad"><button data-k="f" aria-label="Forward">▲</button><button data-k="l" aria-label="Turn left">◀</button><button data-k="b" aria-label="Back">▼</button><button data-k="r" aria-label="Turn right">▶</button></div><button id="povexit">Exit walk</button></div>
+    <div class="ctl3"><button id="c3top">Top view</button><button id="c3iso">Angled</button><button id="c3spin" aria-pressed="false">Auto-rotate</button><button id="c3pov" aria-pressed="false">Walk (POV)</button></div><div id="povhud" hidden><div class="povtip">W A S D or arrows to walk · Shift to run · Space / E to fly up, C / Q to go down · mouse to turn · V to change view · Esc to stop</div><button id="povcam">👁 Behind robot (V)</button><div class="pad"><button data-k="f" aria-label="Forward">▲</button><button data-k="l" aria-label="Turn left">◀</button><button data-k="b" aria-label="Back">▼</button><button data-k="r" aria-label="Turn right">▶</button><button data-k="up" aria-label="Fly up">⤒</button><button data-k="dn" aria-label="Fly down">⤓</button></div><button id="povexit">Exit walk</button></div>
     <div class="hint3">Drag to orbit · scroll to zoom · tap a desk to fly to it</div>
   </section>
-  <section id="vl" class="glass list" hidden><div class="scroll"><table class="stack"><thead><tr><th>Table no.</th><th>Desk</th><th>Person</th><th>PC registered no.</th><th>Team</th><th>Status</th><th>Items</th></tr></thead><tbody id="lb"></tbody></table></div></section>
+  <section id="vl" class="glass list" hidden><div class="lfil" id="lfil" role="group" aria-label="Filter the list"></div><div class="scroll"><table class="stack"><thead><tr><th>Table no.</th><th>Desk</th><th>Person</th><th>PC registered no.</th><th>Team</th><th>Status</th><th>Items</th></tr></thead><tbody id="lb"></tbody></table></div></section>
 </div></main>
 
 <style>
@@ -521,10 +529,25 @@ let view='2d';
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{view=b.dataset.v;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('v2').hidden=view!=='2d';$('v3').hidden=view!=='3d';$('vl').hidden=view!=='list';if(view==='3d')start3d();if(view==='list')drawList();drawModes()});
 
 /* ---------- list ---------- */
+const LF={tm:'',s:'',ro:'',it:'',miss:'',who:''}; // list filters, kept between visits
+try{Object.assign(LF,JSON.parse(localStorage.getItem('eqListFilter')||'{}'))}catch(e){}
+function lfPass(id){const d=S[id],n=ticked(d),r=roleOf(id);
+ if(LF.tm&&teamOf(id)!==LF.tm)return false;
+ if(LF.s&&d.s!==LF.s)return false;
+ if(LF.ro&&(LF.ro==='none'?r:r!==LF.ro))return false;
+ if(LF.it==='full'&&n!==ITEMS.length||LF.it==='part'&&!(n>0&&n<ITEMS.length)||LF.it==='none'&&n)return false;
+ if(LF.miss&&(d.q[LF.miss]|0)>0)return false;
+ if(LF.who==='yes'&&!d.p||LF.who==='no'&&d.p)return false;
+ return true}
+function drawLF(){const o=(k,lab,opts)=>`<label><span>${lab}</span><select data-k="${k}" class="${LF[k]?'on':''}"><option value="">All</option>${opts.map(([v,l])=>`<option value="${esc(v)}"${LF[k]===v?' selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
+ $('lfil').innerHTML=o('tm','Team',Object.keys(TEAM).map(t=>[t,t]))+o('s','Status',STAT.map(x=>[x,x]))+o('ro','Badge',[...Object.entries(ROLES).map(([k,r])=>[k,r[2]]),['none','No badge']])+o('it','Items',[['full','All 7 ticked'],['part','Partly ticked'],['none','Nothing ticked']])+o('miss','Missing',ITEMS.map(([k,l])=>[k,'No '+l]))+o('who','Person',[['yes','Has a person'],['no','Empty desk']])+`<span id="lfn"></span><button class="chip" id="lfclr"${Object.values(LF).some(Boolean)?'':' hidden'}>Clear filters</button>`;
+ $('lfil').querySelectorAll('select').forEach(x=>x.onchange=()=>{LF[x.dataset.k]=x.value;localStorage.setItem('eqListFilter',JSON.stringify(LF));drawLF();drawList()});
+ $('lfclr').onclick=()=>{Object.keys(LF).forEach(k=>LF[k]='');localStorage.removeItem('eqListFilter');drawLF();drawList()}}
+drawLF();
 function drawList(){
  if(view!=='list')return;
- const list=SEATS.filter(s=>!query||matches(s.id));
- $('lb').innerHTML=list.length?list.map(s=>{const d=S[s.id],n=ticked(d);return `<tr data-id="${s.id}"><td data-l="Table no."><b>${esc(d.t||'—')}</b></td><td data-l="Desk">${esc(s.name||s.id)}</td><td data-l="Person">${roleOf(s.id)?`<span class="pill" style="color:#06122b;background:${ROLES[roleOf(s.id)][3]};margin-right:6px">${ROLES[roleOf(s.id)][0]}</span>`:''}${esc(d.p||'—')}</td><td data-l="PC reg. no.">${esc(d.r||'—')}</td><td data-l="Team"><span class="pill" style="color:${TEAM[teamOf(s.id)]}">${teamOf(s.id)==='Rooms'?'Room':teamOf(s.id)}</span></td><td data-l="Status"${d.s==='Damaged PC'?' style="color:#ff2d55;font-weight:700"':''}>${esc(d.s)}</td><td data-l="Items"><span class="bar7"><i style="width:${n/7*100}%"></i></span>${n}/7</td></tr>`}).join(''):`<tr><td colspan="7" class="empty">No desk matches “${esc(query)}”.</td></tr>`;
+ const list=SEATS.filter(s=>(!query||matches(s.id))&&lfPass(s.id));$('lfn').textContent=`Showing ${list.length} of ${SEATS.length}`;
+ $('lb').innerHTML=list.length?list.map(s=>{const d=S[s.id],n=ticked(d);return `<tr data-id="${s.id}"><td data-l="Table no."><b>${esc(d.t||'—')}</b></td><td data-l="Desk">${esc(s.name||s.id)}</td><td data-l="Person">${roleOf(s.id)?`<span class="pill" style="color:#06122b;background:${ROLES[roleOf(s.id)][3]};margin-right:6px">${ROLES[roleOf(s.id)][0]}</span>`:''}${esc(d.p||'—')}</td><td data-l="PC reg. no.">${esc(d.r||'—')}</td><td data-l="Team"><span class="pill" style="color:${TEAM[teamOf(s.id)]}">${teamOf(s.id)==='Rooms'?'Room':teamOf(s.id)}</span></td><td data-l="Status"${d.s==='Damaged PC'?' style="color:#ff2d55;font-weight:700"':''}>${esc(d.s)}</td><td data-l="Items"><span class="bar7"><i style="width:${n/7*100}%"></i></span>${n}/7</td></tr>`}).join(''):`<tr><td colspan="7" class="empty">${query?`No desk matches “${esc(query)}”${Object.values(LF).some(Boolean)?' with these filters':''}.`:'No desk matches these filters.'}</td></tr>`;
  $('lb').querySelectorAll('tr[data-id]').forEach(r=>r.onclick=()=>open(r.dataset.id));
 }
 
@@ -1079,13 +1102,79 @@ function build3d(){
  const segW=[...WSEG,...GLASS_RUNS.flatMap(r=>r.slice(1).map((p,i)=>[r[i],p])),...WALLS[0].slice(1).map((p,i)=>[WALLS[0][i],p])].map(([a,b])=>[P(a[0],a[1],0,0),P(b[0],b[1],0,0)]);
  const blocked=(x,z)=>segW.some(([[ax,az],[bx,bz]])=>{const dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz||1e-9;let t=((x-ax)*dx+(z-az)*dz)/L;t=Math.max(0,Math.min(1,t));const px=ax+t*dx-x,pz=az+t*dz-z;return px*px+pz*pz<POV.R*POV.R});
  const povLook=()=>{const d=new THREE.Vector3(-Math.sin(POV.yaw)*Math.cos(POV.pitch),Math.sin(POV.pitch),-Math.cos(POV.yaw)*Math.cos(POV.pitch));cam.lookAt(cam.position.clone().add(d))};
+ // ---- robot avatar (the WeRide badge robot): seen from behind (like Minecraft's third person) or from above ----
+ const BOT=(()=>{const g=new THREE.Group(),b=new THREE.Group();g.add(b);g.scale.setScalar(1.2);g.visible=false;sc.add(g);
+  const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.38},o)),WH_=M(0xf4f7fb),NV=M(0x123a5a),BL=M(0x3ba6d9),TL=M(0x17708c);
+  const add=(geo,mat,x,y,z,p=b)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);p.add(m);return m};
+  const canv=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t};
+  const NAME=<?php echo json_encode(strtoupper(strtok(trim($_SESSION['name'] ?? ''), ' ') ?: 'ME')); ?>;
+  // body: rounded white torso with a teal heart and name banner like the badge
+  add(new THREE.LatheGeometry([[0,0],[.13,0],[.155,.06],[.16,.16],[.14,.25],[.09,.29],[0,.29]].map(([x,y])=>new THREE.Vector2(x,y)),28),WH_,0,.24,0);
+  const chest=canv(256,116,(x,w,h)=>{x.fillStyle='#17708c';x.beginPath();x.roundRect?x.roundRect(6,60,244,50,25):x.rect(6,60,244,50);x.fill();x.fillStyle='#f2c230';[[24,85],[232,85]].forEach(([a,c])=>{x.beginPath();x.arc(a,c,6,0,7);x.fill()});
+   let fs=36;x.font='900 36px -apple-system,Helvetica,Arial';while(fs>14&&x.measureText(NAME).width>180){fs-=2;x.font='900 '+fs+'px -apple-system,Helvetica,Arial'}x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.fillText(NAME,128,87)});
+  {const im=new Image();im.onload=()=>{const c=chest.image.getContext('2d'),h=50,w=Math.min(244,h*im.width/im.height);c.drawImage(im,(256-w)/2,5,w,w*im.height/im.width);chest.needsUpdate=true};im.src=LOGO3D} // WeRide logo above the name, like the badge
+  add(new THREE.CylinderGeometry(.166,.166,.12,24,1,true,Math.PI-.8,1.6),new THREE.MeshStandardMaterial({map:chest,transparent:true,roughness:.4}),0,.385,0);
+  // head: white helmet, dark visor with happy eyes and smile, blue ear pucks, antenna
+  add(new THREE.SphereGeometry(.17,28,20),WH_,0,.7,0).scale.set(1.2,.95,1);
+  const face=canv(320,152,(x,w,h)=>{const rr=(a,b2,c,d,r)=>{x.beginPath();x.roundRect?x.roundRect(a,b2,c,d,r):x.rect(a,b2,c,d)};
+   rr(4,6,w-8,h-12,62);x.fillStyle='#0f2f4f';x.fill();x.lineWidth=7;x.strokeStyle='#0a2238';x.stroke();
+   const gl=x.createLinearGradient(0,6,0,70);gl.addColorStop(0,'rgba(120,190,240,.28)');gl.addColorStop(1,'rgba(120,190,240,0)');rr(26,14,w-52,52,30);x.fillStyle=gl;x.fill(); // glassy shine on the visor
+   x.strokeStyle='#45b8ea';x.lineWidth=15;x.lineCap='round';[104,216].forEach(c=>{x.beginPath();x.arc(c,80,25,Math.PI*1.12,Math.PI*1.88);x.stroke()}); // happy closed eyes
+   x.strokeStyle='#fff';x.lineWidth=10;x.beginPath();x.arc(160,90,20,Math.PI*.2,Math.PI*.8);x.stroke()}); // smile
+  {const v=add(new THREE.SphereGeometry(.1735,40,20,Math.PI*1.5-.98,1.96,Math.PI/2-.6,1.2),new THREE.MeshStandardMaterial({map:face,transparent:true,roughness:.12,metalness:.15,polygonOffset:true,polygonOffsetFactor:-2}),0,.7,0);v.scale.set(1.2,.95,1)}
+  [-1,1].forEach(s=>add(new THREE.CylinderGeometry(.055,.055,.05,20),BL,s*.207,.7,0).rotation.z=Math.PI/2);
+  add(new THREE.BoxGeometry(.07,.03,.05),BL,0,.865,0);add(new THREE.CylinderGeometry(.012,.012,.06,8),NV,0,.89,0);
+  const ball=add(new THREE.SphereGeometry(.036,16,12),M(0x3ba6d9,{emissive:0x3ba6d9,emissiveIntensity:.4}),0,.935,0);
+  // arms (blue, teal mitten hands) and short legs with feet, each on a pivot so they can swing
+  const limb=(x,y,len,r,mat,end)=>{const p=new THREE.Group();p.position.set(x,y,0);b.add(p);add(new THREE.CylinderGeometry(r,r*.9,len,12),mat,0,-len/2,0,p);end(p,len);return p};
+  const arms=[-1,1].map(s=>limb(s*.175,.47,.17,.038,BL,(p,l)=>add(new THREE.SphereGeometry(.052,14,10),TL,0,-l-.03,0,p)));
+  const legs=[-1,1].map(s=>limb(s*.065,.26,.2,.045,NV,(p,l)=>add(new THREE.BoxGeometry(.09,.05,.13),BL,0,-l-.015,-.02,p)));
+  // Iron Man style thrusters in WeRide logo colours, with little W letters puffing out, from both hands and both feet while flying
+  const fM=(c,o)=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:o,depthWrite:false}),fOut=fM(0x19b3c6,.8),fIn=fM(0xbff6ff,.95);
+  const glowM=new THREE.SpriteMaterial({map:canv(64,64,(x,w,h)=>{const r=x.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(200,250,255,1)');r.addColorStop(.4,'rgba(25,179,198,.6)');r.addColorStop(1,'rgba(42,143,230,0)');x.fillStyle=r;x.fillRect(0,0,w,h)}),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
+  const jets=[],jet=(p,y,sz)=>{const j=new THREE.Group(),cg=new THREE.Group();j.position.set(0,y,0);j.rotation.x=Math.PI;j.add(cg);j.visible=false;p.add(j); // flipped, so the cones point down out of the hand / foot
+   const o=new THREE.Mesh(new THREE.ConeGeometry(.05*sz,.18*sz,16,1,true),fOut);o.position.y=.09*sz;const i=new THREE.Mesh(new THREE.ConeGeometry(.026*sz,.12*sz,12,1,true),fIn);i.position.y=.06*sz;cg.add(o,i);
+   const gl=new THREE.Sprite(glowM);gl.scale.setScalar(.22*sz);j.add(gl);jets.push({j,cg,gl})};
+  arms.forEach(a=>jet(a,-.25,1));legs.forEach(l=>jet(l,-.245,1.15));
+  const wTex=['#19b3c6','#2a8fe6','#6fd6f2'].map(c=>canv(64,64,(x,w,h)=>{x.font='900 50px -apple-system,Helvetica,Arial';x.textAlign='center';x.textBaseline='middle';x.lineJoin='round';x.lineWidth=11;x.strokeStyle='#fff';x.strokeText('W',32,35);x.fillStyle=c;x.fillText('W',32,35)}));
+  const puffs=[],tv=new THREE.Vector3(),tq=new THREE.Quaternion();let pAcc=0,pi=0;
+  for(let i=0;i<72;i++){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:wTex[i%3],transparent:true,depthWrite:false}));sp.visible=false;sp.renderOrder=8;sc.add(sp);puffs.push({sp,v:new THREE.Vector3(),life:0,max:1})}
+  const emit=(j,pw)=>{const p=puffs[pi++%puffs.length];j.getWorldPosition(p.sp.position);j.getWorldQuaternion(tq);p.v.set(0,1,0).applyQuaternion(tq).multiplyScalar(.6+.5*pw*Math.random()).add(tv.set((Math.random()-.5)*.55,(Math.random()-.5)*.2,(Math.random()-.5)*.55));p.max=p.life=.55+Math.random()*.4;p.sp.material.rotation=(Math.random()-.5)*.9;p.sp.visible=true};
+  const puffStep=dt=>puffs.forEach(p=>{if(p.life<=0)return;p.life-=dt;if(p.life<=0){p.sp.visible=false;return}p.sp.position.addScaledVector(p.v,dt);p.v.multiplyScalar(1-dt*1.6);const a=p.life/p.max;p.sp.material.opacity=Math.min(1,a*1.8);p.sp.scale.setScalar(.06+.1*(1-a)*(1-a*.3))});
+  // floating name tag over the head
+  const tag=new THREE.Sprite(new THREE.SpriteMaterial({map:canv(256,64,(x,w,h)=>{x.font='bold 34px -apple-system,Helvetica,Arial';const tw=Math.min(248,x.measureText(NAME).width+28);x.fillStyle='rgba(8,12,20,.62)';x.fillRect((w-tw)/2,6,tw,52);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.fillText(NAME,128,33)}),depthTest:false}));
+  tag.scale.set(.5,.125,1);tag.position.set(0,1.06,0);tag.renderOrder=10;b.add(tag);
+  let ph=0,idle=0;
+  return {g,place(x,z,yaw,y=0){g.position.set(x,y,z);g.rotation.y=yaw},
+   clear(){puffs.forEach(p=>{p.life=0;p.sp.visible=false})},
+   anim(dt,dist,run,face,fly,thr){puffStep(dt);
+    if(fly){idle=0;const t=performance.now()/1000,k=Math.min(1,dt*6);b.rotation.y+=(0-b.rotation.y)*k;b.rotation.x+=((dist>1e-4?-.4:0)-b.rotation.x)*k; // lean forward when flying ahead
+     arms[0].rotation.z+=(-.34-arms[0].rotation.z)*k;arms[1].rotation.z+=(.34-arms[1].rotation.z)*k;arms.forEach(a=>a.rotation.x+=(-.22-a.rotation.x)*k);
+     legs.forEach((l,i)=>l.rotation.x+=((i?.07:-.07)+.07*Math.sin(t*3+i*2)-l.rotation.x)*k);b.position.y=.03*Math.sin(t*2.2);ball.material.emissiveIntensity=.8;
+     const pw=1+(thr>0?.5:thr<0?-.4:0)+(dist>1e-4?.25:0);jets.forEach(({j,cg,gl})=>{j.visible=true;cg.scale.set(1,pw*(.8+Math.random()*.35),1);gl.material.opacity=1;gl.scale.setScalar(.2+.06*Math.random())});
+     if(g.visible){g.updateMatrixWorld(true);pAcc+=dt*13*pw;while(pAcc>=1){pAcc--;jets.forEach(({j})=>emit(j,pw))}}return}
+    jets.forEach(({j})=>j.visible=false);b.rotation.x*=1-Math.min(1,dt*8);
+    b.rotation.y+=((dist<=1e-4&&face&&idle>1.2?Math.PI:0)-b.rotation.y)*Math.min(1,dt*(dist>1e-4?12:4));const t=performance.now()/1000;ball.material.emissiveIntensity=.35+.25*Math.sin(t*3);
+    if(dist>1e-4){idle=0;ph+=dist*(run?7:9);const sw=Math.sin(ph)*(run?.75:.55);legs[0].rotation.x=sw;legs[1].rotation.x=-sw;arms[0].rotation.x=-sw*.9;arms[1].rotation.x=sw*.9;arms[0].rotation.z=-.12;arms[1].rotation.z=.12;b.position.y=Math.abs(Math.sin(ph))*.025;return}
+    idle+=dt;const k=Math.min(1,dt*8);legs.forEach(l=>l.rotation.x*=1-k);arms[0].rotation.x*=1-k;arms[0].rotation.z=-.12;b.position.y*=1-k;
+    if(idle>1.2){arms[1].rotation.x*=1-k;arms[1].rotation.z+=(2.55+.35*Math.sin(t*7)-arms[1].rotation.z)*k}else{arms[1].rotation.z+=(.12-arms[1].rotation.z)*k}}}})();
+ T3.BOT=BOT;
+ const VIEWS=['First person','Behind robot','Above robot'];
+ POV.mode=Math.min(2,+(localStorage.getItem('eqPovMode')??1)||0);
+ const povView=()=>{$('povcam').textContent='👁 '+VIEWS[POV.mode]+' (V)';BOT.g.visible=POV.on&&POV.mode>0};
+ const povCam=()=>{const fx=-Math.sin(POV.yaw),fz=-Math.cos(POV.yaw);
+  const Y=POV.y||0;if(POV.mode===0){cam.up.set(0,1,0);cam.position.set(POV.x,POV.EYE+Y,POV.z);povLook();return}
+  if(POV.mode===2){cam.position.set(POV.x,6.5+Y,POV.z);cam.up.set(fx,0,fz);cam.lookAt(POV.x,Y,POV.z);return}
+  const pc=Math.max(-.05,Math.min(1.35,.35-POV.pitch+Y*.13)),c=Math.cos(pc),dm=2.3+Y*.35;let d=.4;while(d<dm&&!(Y<WH&&blocked(POV.x-fx*(d+.1)*c,POV.z-fz*(d+.1)*c)))d+=.1;
+  cam.up.set(0,1,0);cam.position.set(POV.x-fx*d*c,.95+Y+d*Math.sin(pc),POV.z-fz*d*c);cam.lookAt(POV.x+fx*.8,.8+Y*.7,POV.z+fz*.8)};
+ const povCycle=()=>{POV.mode=(POV.mode+1)%3;localStorage.setItem('eqPovMode',POV.mode);povView();povCam()};
  const povStart=()=>{POV.on=true;T3.goal=null;T3.spin=false;ctl.autoRotate=false;ctl.enabled=false;$('c3spin').setAttribute('aria-pressed','false');
-  const [x,z]=P(785,745,0,0);cam.position.set(x,POV.EYE,z);POV.yaw=Math.PI;POV.pitch=-.05;povLook();POV.last=performance.now();
+  const [x,z]=P(785,745,0,0);POV.x=x;POV.z=z;POV.y=0;POV.yaw=Math.PI;POV.pitch=-.05;BOT.place(x,z,POV.yaw);povView();povCam();POV.last=performance.now();
   $('v3').classList.add('pov');$('povhud').hidden=false;$('c3pov').setAttribute('aria-pressed','true')};
- const povStop=()=>{if(!POV.on)return;POV.on=false;POV.keys={};ctl.enabled=true;if(document.pointerLockElement===cv)document.exitPointerLock();$('v3').classList.remove('pov');$('povhud').hidden=true;$('c3pov').setAttribute('aria-pressed','false');iso()};
- $('c3pov').onclick=povStart;$('povexit').onclick=povStop;
- const KM={KeyW:'f',ArrowUp:'f',KeyS:'b',ArrowDown:'b',KeyA:'sl',KeyD:'sr',ArrowLeft:'l',ArrowRight:'r',ShiftLeft:'run',ShiftRight:'run'};
- addEventListener('keydown',e=>{if(!POV.on)return;if(e.code==='Escape'){povStop();return}const k=KM[e.code];if(k){POV.keys[k]=1;e.preventDefault()}});
+ const povStop=()=>{if(!POV.on)return;POV.on=false;BOT.clear();POV.keys={};ctl.enabled=true;cam.up.set(0,1,0);BOT.g.visible=false;if(document.pointerLockElement===cv)document.exitPointerLock();$('v3').classList.remove('pov');$('povhud').hidden=true;$('c3pov').setAttribute('aria-pressed','false');iso()};
+ $('c3pov').onclick=povStart;$('povexit').onclick=povStop;$('povcam').onclick=povCycle;
+ const KM={KeyW:'f',ArrowUp:'f',KeyS:'b',ArrowDown:'b',KeyA:'sl',KeyD:'sr',ArrowLeft:'l',ArrowRight:'r',ShiftLeft:'run',ShiftRight:'run',Space:'up',KeyE:'up',KeyC:'dn',KeyQ:'dn'};
+ addEventListener('keydown',e=>{if(!POV.on)return;if(e.code==='Escape'){povStop();return}if(e.code==='KeyV'){if(!e.repeat)povCycle();e.preventDefault();return}const k=KM[e.code];if(k){POV.keys[k]=1;e.preventDefault()}});
  addEventListener('keyup',e=>{const k=KM[e.code];if(k)POV.keys[k]=0});
  cv.addEventListener('click',()=>{if(POV.on&&matchMedia('(pointer:fine)').matches&&document.pointerLockElement!==cv&&cv.requestPointerLock)cv.requestPointerLock()});
  document.addEventListener('mousemove',e=>{if(!POV.on||document.pointerLockElement!==cv)return;POV.yaw-=e.movementX*.0025;POV.pitch=Math.max(-1.2,Math.min(1.2,POV.pitch-e.movementY*.0025))});
@@ -1098,8 +1187,11 @@ function build3d(){
   if(K.l)POV.yaw+=1.8*dt;if(K.r)POV.yaw-=1.8*dt;
   const sp=(K.run?2.6:1.3)*dt,fx=-Math.sin(POV.yaw),fz=-Math.cos(POV.yaw);let mx=0,mz=0;
   if(K.f){mx+=fx;mz+=fz}if(K.b){mx-=fx;mz-=fz}if(K.sl){mx+=fz;mz-=fx}if(K.sr){mx-=fz;mz+=fx}
-  const m=Math.hypot(mx,mz);if(m){mx=mx/m*sp;mz=mz/m*sp;const p=cam.position;if(!blocked(p.x+mx,p.z))p.x+=mx;if(!blocked(p.x,p.z+mz))p.z+=mz}
-  povLook()};
+  // fly like Minecraft creative: Space / E up, C / Q down, hover in between; above the walls (WH) nothing blocks
+  const thr=(K.up?1:0)-(K.dn?1:0);if(thr){let ny=Math.max(0,Math.min(5,POV.y+thr*1.7*dt));if(ny<WH+.05&&POV.y>=WH+.05&&blocked(POV.x,POV.z))ny=POV.y;POV.y=ny}
+  const fly=POV.y>.01,free=POV.y>WH+.05,bl=(x,z)=>!free&&blocked(x,z);
+  const m=Math.hypot(mx,mz);let mvd=0;if(m){const f=fly?1.6:1;mx=mx/m*sp*f;mz=mz/m*sp*f;const ox=POV.x,oz=POV.z;if(!bl(POV.x+mx,POV.z))POV.x+=mx;if(!bl(POV.x,POV.z+mz))POV.z+=mz;mvd=Math.hypot(POV.x-ox,POV.z-oz)}
+  BOT.place(POV.x,POV.z,POV.yaw,POV.y);BOT.anim(dt,mvd,K.run,POV.mode===1,fly,thr);povCam()};
  const loop=()=>{requestAnimationFrame(loop);if(view!=='3d'){if(POV.on)povStop();return}if(POV.on){povStep(performance.now());R.render(sc,cam);return}const t=performance.now()/400;Object.values(T3.m).forEach(o=>{if(o.hit)o.pad.material.opacity=.3+.25*Math.sin(t)});if(T3.goal){ctl.target.lerp(T3.goal.t,.08);cam.position.lerp(T3.goal.c,.08);if(cam.position.distanceTo(T3.goal.c)<.02)T3.goal=null}ctl.update();R.render(sc,cam)};loop();
  upd3all();
 }
