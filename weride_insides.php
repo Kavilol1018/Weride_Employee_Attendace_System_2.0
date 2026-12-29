@@ -562,7 +562,7 @@ if (!empty($post_ids)) {
 }
 
 // Upcoming Holidays for the widget
-$holidays_res = mysqli_query($conn, "SELECT holiday_date, holiday_name FROM public_holidays WHERE holiday_date >= CURDATE() ORDER BY holiday_date ASC LIMIT 3");
+$holidays_res = mysqli_query($conn, "SELECT holiday_date, holiday_name FROM public_holidays WHERE holiday_date >= CURDATE() ORDER BY holiday_date ASC LIMIT 60");
 $upcoming_holidays = [];
 if ($holidays_res) {
     while ($h = mysqli_fetch_assoc($holidays_res)) {
@@ -1741,6 +1741,22 @@ $user_initials = get_initials($current_user_name);
             color: var(--ci-text);
         }
 
+        .ci-hol-btn {
+            display: inline-flex; align-items: center; gap: 5px;
+            font-size: 15px; line-height: 1; cursor: pointer;
+            padding: 5px 8px; border-radius: 10px;
+            border: 1px solid var(--ci-border); background: transparent; color: var(--ci-text);
+            transition: background .15s, border-color .15s;
+        }
+        .ci-hol-btn:hover, .ci-hol-btn.open { background: var(--ci-accent-soft); border-color: var(--ci-accent); }
+        .ci-hol-count { font-size: 10px; font-weight: 800; color: #fff; background: var(--ci-accent); border-radius: 8px; padding: 2px 6px; }
+        .ci-hol-caret { font-size: 11px; color: var(--ci-muted); transition: transform .2s; }
+        .ci-hol-btn.open .ci-hol-caret { transform: rotate(180deg); }
+        .ci-hol-list { margin-top: 10px; max-height: 320px; overflow-y: auto; border-top: 1px solid var(--ci-border); padding-right: 4px; animation: ciHolDrop .18s ease-out; }
+        @keyframes ciHolDrop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+        .ci-hol-month { font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ci-muted); padding: 10px 0 2px; }
+        .ci-hol-list .ci-holiday-item { padding: 6px 0; }
+
         .ci-holiday-item {
             padding: 10px 0;
             border-bottom: 1px dashed var(--ci-border);
@@ -2091,17 +2107,30 @@ $user_initials = get_initials($current_user_name);
                     <div class="ci-widget">
                         <div class="ci-widget-head">
                             <h3>Upcoming Holidays</h3>
-                            <span style="font-size: 16px;">📅</span>
+                            <?php if (!empty($upcoming_holidays)): ?>
+                            <button type="button" class="ci-hol-btn" id="ciHolBtn" aria-expanded="false" aria-controls="ciHolList" title="Show all upcoming holidays">📅<span class="ci-hol-count"><?php echo count($upcoming_holidays); ?></span><span class="ci-hol-caret">▾</span></button>
+                            <?php endif; ?>
                         </div>
                         <?php if (empty($upcoming_holidays)): ?>
                             <div style="font-size: 12px; color: var(--ci-muted);">No upcoming holidays listed.</div>
-                        <?php else: ?>
-                            <?php foreach ($upcoming_holidays as $uh): ?>
-                                <div class="ci-holiday-item">
-                                    <span class="ci-holiday-date"><?php echo date("D, d M Y", strtotime($uh['holiday_date'])); ?></span>
-                                    <span class="ci-holiday-name"><?php echo htmlspecialchars($uh['holiday_name']); ?></span>
-                                </div>
-                            <?php endforeach; ?>
+                        <?php else: $nh = $upcoming_holidays[0]; ?>
+                            <div class="ci-holiday-item ci-hol-next">
+                                <span class="ci-holiday-date">Next: <?php echo date("D, d M Y", strtotime($nh['holiday_date'])); ?></span>
+                                <span class="ci-holiday-name"><?php echo htmlspecialchars($nh['holiday_name']); ?></span>
+                            </div>
+                            <div class="ci-hol-list" id="ciHolList" hidden>
+                                <?php $hm = ''; foreach ($upcoming_holidays as $uh): $ts = strtotime($uh['holiday_date']); $m = date("F Y", $ts); ?>
+                                    <?php if ($m !== $hm): $hm = $m; ?><div class="ci-hol-month"><?php echo $m; ?></div><?php endif; ?>
+                                    <div class="ci-holiday-item">
+                                        <span class="ci-holiday-date"><?php echo date("D, d M", $ts); ?></span>
+                                        <span class="ci-holiday-name"><?php echo htmlspecialchars($uh['holiday_name']); ?></span>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                            <script>
+                            (function(){var b=document.getElementById('ciHolBtn'),l=document.getElementById('ciHolList');if(!b||!l)return;
+                             b.addEventListener('click',function(){var o=l.hidden;l.hidden=!o;b.setAttribute('aria-expanded',o?'true':'false');b.classList.toggle('open',o);});})();
+                            </script>
                         <?php endif; ?>
                     </div>
 
