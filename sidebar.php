@@ -1158,6 +1158,31 @@ body.dark-mode .feed-mobile-badge {
         </a>
         <?php endif; ?>
 
+        <?php
+        // IT Support: only people listed in it_tickets_config.php see this link.
+        $it_side_access = null; $it_side_badge = 0;
+        if (is_file(__DIR__ . '/it_tickets_config.php')) {
+            require_once __DIR__ . '/it_tickets_config.php';
+            $it_side_access = it_ticket_access($_SESSION['emp_id'] ?? '');
+            if ($it_side_access === 'it' && isset($conn)) {
+                $it_side_res = @mysqli_query($conn, "SELECT COUNT(*) c FROM it_tickets WHERE status <> 'resolved'");
+                $it_side_badge = $it_side_res ? (int)mysqli_fetch_assoc($it_side_res)['c'] : 0;
+            }
+        }
+        ?>
+        <?php if ($it_side_access): ?>
+        <a href="it_tickets.php" style="text-decoration: none;">
+            <li class="nav-item <?php echo $current_page == 'it_tickets.php' ? 'active' : ''; ?>" style="display: flex; align-items: center; justify-content: space-between;">
+                <span><?php echo $it_side_access === 'it' ? 'IT Support Dashboard' : 'IT Support'; ?></span>
+                <?php if ($it_side_badge > 0): ?>
+                <span style="font-size: 10px; background: #dc2626; color: white; padding: 2px 7px; border-radius: 999px; font-weight: 700;"><?php echo $it_side_badge; ?></span>
+                <?php else: ?>
+                <span style="font-size: 10px; background: linear-gradient(135deg, #00a6d6, #0284c7); color: white; padding: 2px 7px; border-radius: 999px; font-weight: 700; letter-spacing: 0.5px;">IT</span>
+                <?php endif; ?>
+            </li>
+        </a>
+        <?php endif; ?>
+
         <!-- Profile -->
         <li class="nav-item <?php echo $current_page == 'profile.php' ? 'active' : ''; ?>">
             <a href="profile.php"
@@ -1293,6 +1318,17 @@ body.dark-mode .feed-mobile-badge {
             </span>
             <span class="mobile-nav-label">Attendance</span>
         </a>
+        <?php if (!empty($it_side_access)): /* IT tickets: only people listed in it_tickets_config.php */ ?>
+        <a href="it_tickets.php" class="mobile-nav-link <?php echo $current_page == 'it_tickets.php' ? 'active' : ''; ?>">
+            <span class="mobile-nav-icon" style="position: relative; display: inline-flex; align-items: center; justify-content: center;">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14v-3a9 9 0 0 1 18 0v3"/><path d="M21 15a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2z"/><path d="M3 15a2 2 0 0 0 2 2h1v-6H5a2 2 0 0 0-2 2z"/><path d="M18 17v1a3 3 0 0 1-3 3h-3"/></svg>
+                <?php if (!empty($it_side_badge)): ?>
+                    <span class="feed-mobile-badge" style="background:#dc2626;"><?php echo $it_side_badge > 99 ? '99+' : $it_side_badge; ?></span>
+                <?php endif; ?>
+            </span>
+            <span class="mobile-nav-label"><?php echo $it_side_access === 'it' ? 'IT Desk' : 'IT Help'; ?></span>
+        </a>
+        <?php endif; ?>
         <a href="javascript:void(0)" onclick="toggleMobileSidebar()" class="mobile-nav-link <?php echo (strpos($current_page, 'profile') !== false || strpos($current_page, 'leave') !== false) ? 'active' : ''; ?>">
             <span class="mobile-nav-icon">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
@@ -1327,6 +1363,17 @@ body.dark-mode .feed-mobile-badge {
             </span>
             <span class="mobile-nav-label">Team</span>
         </a>
+        <?php if (!empty($it_side_access)): /* IT tickets: only people listed in it_tickets_config.php */ ?>
+        <a href="it_tickets.php" class="mobile-nav-link <?php echo $current_page == 'it_tickets.php' ? 'active' : ''; ?>">
+            <span class="mobile-nav-icon" style="position: relative; display: inline-flex; align-items: center; justify-content: center;">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14v-3a9 9 0 0 1 18 0v3"/><path d="M21 15a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2z"/><path d="M3 15a2 2 0 0 0 2 2h1v-6H5a2 2 0 0 0-2 2z"/><path d="M18 17v1a3 3 0 0 1-3 3h-3"/></svg>
+                <?php if (!empty($it_side_badge)): ?>
+                    <span class="feed-mobile-badge" style="background:#dc2626;"><?php echo $it_side_badge > 99 ? '99+' : $it_side_badge; ?></span>
+                <?php endif; ?>
+            </span>
+            <span class="mobile-nav-label"><?php echo $it_side_access === 'it' ? 'IT Desk' : 'IT Help'; ?></span>
+        </a>
+        <?php endif; ?>
         <a href="javascript:void(0)" onclick="toggleMobileSidebar()" class="mobile-nav-link <?php echo (strpos($current_page, 'profile') !== false || strpos($current_page, 'leave') !== false) ? 'active' : ''; ?>">
             <span class="mobile-nav-icon">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
@@ -1361,6 +1408,17 @@ body.dark-mode .feed-mobile-badge {
             </span>
             <span class="mobile-nav-label">Staff</span>
         </a>
+        <?php if (!empty($it_side_access)): /* IT tickets: only people listed in it_tickets_config.php */ ?>
+        <a href="it_tickets.php" class="mobile-nav-link <?php echo $current_page == 'it_tickets.php' ? 'active' : ''; ?>">
+            <span class="mobile-nav-icon" style="position: relative; display: inline-flex; align-items: center; justify-content: center;">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14v-3a9 9 0 0 1 18 0v3"/><path d="M21 15a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2z"/><path d="M3 15a2 2 0 0 0 2 2h1v-6H5a2 2 0 0 0-2 2z"/><path d="M18 17v1a3 3 0 0 1-3 3h-3"/></svg>
+                <?php if (!empty($it_side_badge)): ?>
+                    <span class="feed-mobile-badge" style="background:#dc2626;"><?php echo $it_side_badge > 99 ? '99+' : $it_side_badge; ?></span>
+                <?php endif; ?>
+            </span>
+            <span class="mobile-nav-label"><?php echo $it_side_access === 'it' ? 'IT Desk' : 'IT Help'; ?></span>
+        </a>
+        <?php endif; ?>
         <a href="javascript:void(0)" onclick="toggleMobileSidebar()" class="mobile-nav-link <?php echo (strpos($current_page, 'profile') !== false || strpos($current_page, 'leave') !== false) ? 'active' : ''; ?>">
             <span class="mobile-nav-icon">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
