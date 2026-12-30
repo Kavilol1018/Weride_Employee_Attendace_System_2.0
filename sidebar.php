@@ -292,6 +292,42 @@ if (!function_exists('get_sidebar_notif_time')) {
         display: none;
     }
 
+    /* Phone header: the bottom bar's Menu button opens the side menu,
+       so the top-left ☰ button is not needed when the bottom bar shows. */
+    @media (max-width: 1024px) {
+        .topbar .mobile-toggle { display: none !important; }
+        .topbar { flex-wrap: wrap !important; row-gap: 12px !important; }
+        .topbar .page-title {
+            flex: 1 1 auto !important;
+            min-width: 0 !important;
+            font-size: 19px !important;
+            line-height: 1.3 !important;
+            font-weight: 800 !important;
+        }
+        .topbar .topbar-right {
+            flex: 1 0 auto !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: flex-end !important;
+            gap: 8px !important;
+        }
+        .topbar .topbar-right > * { margin-left: 0 !important; margin-right: 0 !important; }
+        .topbar .topbar-right form { margin: 0 auto 0 0 !important; }
+        .topbar button[name="clock_out"] {
+            background: #ef4444 !important;
+            color: #ffffff !important;
+            border: none !important;
+            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3) !important;
+            height: 40px !important;
+            padding: 0 18px !important;
+            border-radius: 12px !important;
+            font-size: 14px !important;
+            font-weight: 700 !important;
+            cursor: pointer !important;
+        }
+    }
+    body.mobile-mode .topbar .mobile-toggle { display: none !important; }
+
     /* Fallback for JS-flagged mobile mode regardless of screen resolution */
     body.mobile-mode .mobile-toggle {
         display: inline-flex !important;
