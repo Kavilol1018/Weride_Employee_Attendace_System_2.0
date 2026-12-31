@@ -103,6 +103,64 @@ function notify_employee($conn, $emp_id, $title, $message, $url = './', $tag = n
     return true;
 }
 
+/**
+ * Copies employees into deleted_employees before they are deleted, so their names stay in old reports.
+ * The two tables have different columns, so they are listed by name. Returns false if the copy failed;
+ * callers must then NOT delete.
+ */
+function archive_employees($conn, $where_sql) {
+    $cols = 'id, emp_id, welabel_id, name, password, employment_type, role, lunch_window, created_at, phone_number, login_attempts, lockout_time, phone_verified, phone_verification_code, phone_verification_expiry';
+    return (bool)mysqli_query($conn, "INSERT INTO deleted_employees ($cols, deleted_at) SELECT $cols, NOW() FROM employees WHERE $where_sql");
+}
+
+function leave_actions_table($conn) {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    @mysqli_query($conn, "CREATE TABLE IF NOT EXISTS leave_request_actions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        leave_id INT NOT NULL,
+        action VARCHAR(30) NOT NULL,
+        by_emp_id VARCHAR(50) NOT NULL,
+        by_name VARCHAR(150) NOT NULL,
+        by_role VARCHAR(20) NOT NULL,
+        created_at DATETIME NOT NULL,
+        KEY idx_leave (leave_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+}
+
+/**
+ * Records who acted on a leave request, using the signed-in user.
+ * $action: leader_approved, approved, rejected, cancelled or applied_on_behalf.
+ */
+function log_leave_action($conn, $leave_id, $action) {
+    $leave_id = (int)$leave_id;
+    if (!$conn || $leave_id <= 0) return;
+    leave_actions_table($conn);
+    $by = mysqli_real_escape_string($conn, $_SESSION['emp_id'] ?? '');
+    $name = mysqli_real_escape_string($conn, $_SESSION['name'] ?? '');
+    $role = mysqli_real_escape_string($conn, $_SESSION['role'] ?? '');
+    $action = mysqli_real_escape_string($conn, $action);
+    @mysqli_query($conn, "INSERT INTO leave_request_actions (leave_id, action, by_emp_id, by_name, by_role, created_at) VALUES ($leave_id, '$action', '$by', '$name', '$role', NOW())");
+}
+
+/** [leave_id => [action => latest row]] for the given leave IDs (all when null). */
+function get_leave_actions($conn, $leave_ids = null) {
+    leave_actions_table($conn);
+    $where = '';
+    if (is_array($leave_ids)) {
+        $ids = array_filter(array_map('intval', $leave_ids));
+        if (!$ids) return [];
+        $where = 'WHERE leave_id IN (' . implode(',', $ids) . ')';
+    }
+    $out = [];
+    $res = @mysqli_query($conn, "SELECT leave_id, action, by_emp_id, by_name, by_role, created_at FROM leave_request_actions $where ORDER BY id ASC");
+    while ($res && $r = mysqli_fetch_assoc($res)) {
+        $out[$r['leave_id']][$r['action']] = $r;
+    }
+    return $out;
+}
+
 function check_leave_capacity(mysqli $conn, string $start_date, string $end_date, string $emp_id, string $leave_type = 'Annual Leave') {
     // Capacity limit of 5 only applies to Annual Leave
     if (!empty($leave_type) && strpos(strtoupper($leave_type), 'ANNUAL') === false) {

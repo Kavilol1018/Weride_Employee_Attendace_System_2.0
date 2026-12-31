@@ -50,6 +50,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['leave_action']) && $ro
     if ($action == 'approve') {
         if (in_array($role_slug, ['gl', 'tl'])) {
             mysqli_query($conn, "UPDATE leave_requests SET status = 'pending_hr' WHERE id = $leave_id");
+            log_leave_action($conn, $leave_id, 'leader_approved');
             $msg = "Leave request approved and forwarded to HR.";
             notify_employee($conn, $emp_id, "Leave Request Update", "Your $leave_type request ($start_date) was approved by your leader and forwarded to HR.", "employee_leave_history.php");
         } else {
@@ -62,7 +63,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['leave_action']) && $ro
                 $msg = "Leave request is already approved.";
             } else {
                 mysqli_query($conn, "UPDATE leave_requests SET status = 'approved' WHERE id = $leave_id");
-                
+                log_leave_action($conn, $leave_id, 'approved');
+
                 // Fetch the stored duration directly from the leave request (safely)
                 if ($lr_data && !empty($lr_data['duration']) && (float)$lr_data['duration'] > 0) {
                     $days = (float)$lr_data['duration'];
@@ -132,6 +134,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['leave_action']) && $ro
         $rejection_topic = mysqli_real_escape_string($conn, $_POST['rejection_topic'] ?? 'Other');
         $rejection_reason = mysqli_real_escape_string($conn, $_POST['rejection_reason'] ?? '');
         mysqli_query($conn, "UPDATE leave_requests SET status = 'rejected', rejection_topic = '$rejection_topic', rejection_reason = '$rejection_reason' WHERE id = $leave_id");
+        log_leave_action($conn, $leave_id, 'rejected');
         $msg = "Leave request rejected.";
         notify_employee($conn, $emp_id, "Leave Request Update", "Your leave request ($leave_type for $start_date) was rejected: $rejection_topic", "employee_leave_history.php");
     } elseif ($action == 'cancel') {
@@ -189,6 +192,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['leave_action']) && $ro
             }
 
             mysqli_query($conn, "UPDATE leave_requests SET status = 'cancelled' WHERE id = $leave_id");
+            log_leave_action($conn, $leave_id, 'cancelled');
             $msg = "Leave request cancelled and balances restored.";
         }
     }

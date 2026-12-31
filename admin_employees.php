@@ -107,11 +107,10 @@ if (isset($_POST['delete_employee'])) {
     $delete_id = mysqli_real_escape_string($conn, $_POST['delete_id']);
     
     // Backup to deleted_employees table
-    $sql_backup = "INSERT INTO deleted_employees SELECT *, CURRENT_TIMESTAMP FROM employees WHERE id = '$delete_id'";
-    mysqli_query($conn, $sql_backup);
-
-    $sql = "DELETE FROM employees WHERE id = '$delete_id'";
-    mysqli_query($conn, $sql);
+    // Only delete once the copy is saved, so the name is never lost
+    if (archive_employees($conn, "id = '$delete_id'")) {
+        mysqli_query($conn, "DELETE FROM employees WHERE id = '$delete_id'");
+    }
     
     $qs = $_SERVER['QUERY_STRING'] ? '?' . $_SERVER['QUERY_STRING'] : ''; header("Location: admin_employees.php" . $qs);
     exit();
@@ -126,11 +125,10 @@ if (isset($_POST['bulk_delete_employees']) && !empty($_POST['selected_ids'])) {
     $ids_string = implode("','", $ids);
 
     // Backup to deleted_employees table
-    $sql_backup = "INSERT INTO deleted_employees SELECT *, CURRENT_TIMESTAMP FROM employees WHERE id IN ('$ids_string')";
-    mysqli_query($conn, $sql_backup);
-
-    $sql = "DELETE FROM employees WHERE id IN ('$ids_string')";
-    mysqli_query($conn, $sql);
+    // Only delete once the copy is saved, so the name is never lost
+    if (archive_employees($conn, "id IN ('$ids_string')")) {
+        mysqli_query($conn, "DELETE FROM employees WHERE id IN ('$ids_string')");
+    }
     
     $qs = $_SERVER['QUERY_STRING'] ? '?' . $_SERVER['QUERY_STRING'] : ''; header("Location: admin_employees.php" . $qs);
     exit();

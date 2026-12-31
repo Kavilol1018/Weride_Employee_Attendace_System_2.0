@@ -21,6 +21,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['leave_action'])) {
     if ($action == 'approve') {
         if (in_array($role, ['gl', 'tl'])) {
             mysqli_query($conn, "UPDATE leave_requests SET status = 'pending_hr' WHERE id = $leave_id");
+            log_leave_action($conn, $leave_id, 'leader_approved');
             $status_message = "Leave request approved and forwarded to HR.";
             notify_employee($conn, $emp_id, "Leave Request Update", "Your $leave_type request ($start_date) was approved by your leader and forwarded to HR.", "employee_leave_history.php");
         } else {
@@ -33,7 +34,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['leave_action'])) {
                 $status_message = "Leave request is already approved.";
             } else {
                 mysqli_query($conn, "UPDATE leave_requests SET status = 'approved' WHERE id = $leave_id");
-                
+                log_leave_action($conn, $leave_id, 'approved');
+
                 // Fetch the stored duration directly from the leave request (safely)
                 if ($lr_data && !empty($lr_data['duration']) && (float)$lr_data['duration'] > 0) {
                     $days = (float)$lr_data['duration'];
@@ -111,6 +113,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['leave_action'])) {
         $rejection_topic = mysqli_real_escape_string($conn, $_POST['rejection_topic'] ?? 'Other');
         $rejection_reason = mysqli_real_escape_string($conn, $_POST['rejection_reason'] ?? '');
         mysqli_query($conn, "UPDATE leave_requests SET status = 'rejected', rejection_topic = '$rejection_topic', rejection_reason = '$rejection_reason' WHERE id = $leave_id");
+        log_leave_action($conn, $leave_id, 'rejected');
         $status_message = "Leave request rejected.";
         
         $msg = "Your leave request ($leave_type for $start_date) was rejected. Topic: $rejection_topic. Reason: $rejection_reason";
@@ -170,6 +173,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['leave_action'])) {
             }
 
             mysqli_query($conn, "UPDATE leave_requests SET status = 'cancelled' WHERE id = $leave_id");
+            log_leave_action($conn, $leave_id, 'cancelled');
             $status_message = "Leave request cancelled and balances restored.";
             $msg = "Your leave request (" . $lr_data['leave_type'] . " for " . $lr_data['start_date'] . ") was cancelled.";
             mysqli_query($conn, "INSERT INTO employee_notifications (emp_id, message) VALUES ('$emp_id', '$msg')");
@@ -292,7 +296,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['force_action'])) {
                 $initial_status = in_array($_SESSION['role'], ['gl', 'tl']) ? 'pending_hr' : 'approved';
 
                 mysqli_query($conn, "INSERT INTO leave_requests (emp_id, leave_type, start_date, start_time, end_date, end_time, duration, reason, application_date, mc_attachment, status) VALUES ('$emp_id', '$leave_type', '$start_date', $start_time_sql, '$end_date', $end_time_sql, '$duration', '$reason', CURDATE(), '$mc_path', '$initial_status')");
-                
+                $new_leave_id = mysqli_insert_id($conn);
+                log_leave_action($conn, $new_leave_id, 'applied_on_behalf');
+                log_leave_action($conn, $new_leave_id, $initial_status === 'approved' ? 'approved' : 'leader_approved');
+
                 if ($initial_status === 'approved') {
                     // Loop through each day and add attendance logs
                     $start_dt = new DateTime($start_date);
@@ -343,15 +350,152 @@ if (in_array($role, ['gl', 'tl'])) {
 } elseif ($role === 'hr') {
     $where_clauses[] = "l.status != 'pending'";
 }
+
+// FILTERS (period, leave type, status). Used by the table and by the CSV download.
+// A leave counts for a period when any of its days falls inside it.
+$leave_type_options = ['Annual Leave', 'Sick Leave', 'Unpaid Leave', 'Hospitalization Leave', 'Emergency Leave'];
+$status_options = ['pending' => 'Pending (leader)', 'pending_hr' => 'Pending (HR)', 'approved' => 'Approved', 'rejected' => 'Rejected', 'cancelled' => 'Cancelled'];
+$period_options = ['all' => 'All time', 'this_week' => 'This week', 'last_week' => 'Last week', 'this_month' => 'This month', 'last_month' => 'Last month', 'month' => 'Pick a month', 'custom' => 'Date range'];
+$valid_date = function ($d) { return is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && strtotime($d) !== false; };
+
+$f_period = isset($period_options[$_GET['period'] ?? '']) ? $_GET['period'] : 'all';
+$f_month = (isset($_GET['month']) && preg_match('/^\d{4}-\d{2}$/', $_GET['month'])) ? $_GET['month'] : date('Y-m');
+$f_from = $valid_date($_GET['from'] ?? '') ? $_GET['from'] : '';
+$f_to = $valid_date($_GET['to'] ?? '') ? $_GET['to'] : '';
+$f_type = in_array($_GET['type'] ?? '', $leave_type_options, true) ? $_GET['type'] : '';
+$f_status = isset($status_options[$_GET['status'] ?? '']) ? $_GET['status'] : '';
+
+// Employees filter. Works for current staff and for people who have left (from deleted_employees).
+$people_options = ['' => 'All employees', 'current' => 'Current staff', 'former' => 'Left the company', 'intern' => 'Interns', 'permanent' => 'Permanent (full-time)',
+    'gl' => 'Group Leaders (GL)', 'tl' => 'Team Leads (TL)', 'hr' => 'HR', 'qa' => 'QA', 'admin' => 'Admin / OM', 'employee' => 'Staff (not GL/TL/HR/QA/Admin)'];
+$f_people = is_string($_GET['people'] ?? null) ? $_GET['people'] : '';
+if (!isset($people_options[$f_people])) $f_people = '';
+$p_type = "LOWER(REPLACE(COALESCE(e.employment_type, d.employment_type, ''), '-', ' '))";
+$p_role = "COALESCE(e.role, d.role, '')";
+switch ($f_people) {
+    case 'current':   $where_clauses[] = "e.emp_id IS NOT NULL"; break;
+    case 'former':    $where_clauses[] = "e.emp_id IS NULL"; break;
+    case 'intern':    $where_clauses[] = "$p_type LIKE 'intern%'"; break;
+    case 'permanent': $where_clauses[] = "$p_type LIKE 'full%time%'"; break;
+    case '':          break;
+    default:          $where_clauses[] = "$p_role = '" . mysqli_real_escape_string($conn, $f_people) . "'";
+}
+
+$range_from = $range_to = null;
+switch ($f_period) {
+    case 'this_week':  $range_from = date('Y-m-d', strtotime('monday this week'));  $range_to = date('Y-m-d', strtotime('sunday this week')); break;
+    case 'last_week':  $range_from = date('Y-m-d', strtotime('monday last week'));  $range_to = date('Y-m-d', strtotime('sunday last week')); break;
+    case 'this_month': $range_from = date('Y-m-01');                                $range_to = date('Y-m-t'); break;
+    case 'last_month': $range_from = date('Y-m-01', strtotime('first day of last month')); $range_to = date('Y-m-t', strtotime('first day of last month')); break;
+    case 'month':      $range_from = $f_month . '-01';                              $range_to = date('Y-m-t', strtotime($f_month . '-01')); break;
+    case 'custom':     $range_from = $f_from ?: null;                               $range_to = $f_to ?: null; break;
+}
+if ($range_from && $range_to && $range_from > $range_to) { [$range_from, $range_to] = [$range_to, $range_from]; }
+if ($range_to) $where_clauses[] = "l.start_date <= '" . mysqli_real_escape_string($conn, $range_to) . "'";
+if ($range_from) $where_clauses[] = "l.end_date >= '" . mysqli_real_escape_string($conn, $range_from) . "'";
+if ($f_type !== '') $where_clauses[] = "l.leave_type = '" . mysqli_real_escape_string($conn, $f_type) . "'";
+if ($f_status !== '') $where_clauses[] = "l.status = '" . mysqli_real_escape_string($conn, $f_status) . "'";
+$filters_active = $f_period !== 'all' || $f_type !== '' || $f_status !== '' || $f_people !== '';
+
 $where_sql = implode(' AND ', $where_clauses);
 
-$leaves_sql = "
-    SELECT l.*, COALESCE(e.name, l.emp_id) as name, e.employment_type 
-    FROM leave_requests l 
-    LEFT JOIN employees e ON l.emp_id = e.emp_id 
-    WHERE $where_sql
-    ORDER BY CASE WHEN l.status IN ('pending', 'pending_hr') THEN 1 ELSE 2 END, l.created_at DESC
-";
+// Who acted on each leave (recorded from 31 Dec 2026; older leaves have none)
+$leave_actions = get_leave_actions($conn);
+$action_labels = ['applied_on_behalf' => 'Applied on behalf by', 'leader_approved' => 'Leader approved by', 'approved' => 'Approved by', 'rejected' => 'Rejected by', 'cancelled' => 'Cancelled by'];
+$action_text = function ($a, $with_role = true) {
+    if (!$a) return '';
+    $role_names = ['admin' => 'Admin', 'hr' => 'HR', 'gl' => 'GL', 'tl' => 'TL'];
+    $role = $role_names[$a['by_role']] ?? strtoupper($a['by_role']);
+    return $a['by_name'] . ($with_role && $role !== '' ? " ($role)" : '');
+};
+
+// One row per leave with the person's details, whether they still work here or have left.
+$leaves_from_sql = "
+    FROM leave_requests l
+    LEFT JOIN employees e ON l.emp_id = e.emp_id
+    LEFT JOIN (SELECT emp_id, MAX(name) AS name, MAX(employment_type) AS employment_type, MAX(role) AS role, MAX(deleted_at) AS deleted_at
+               FROM deleted_employees GROUP BY emp_id) d ON d.emp_id = l.emp_id AND e.emp_id IS NULL
+    WHERE $where_sql";
+$leaves_select_sql = "SELECT l.*, COALESCE(e.name, d.name, l.emp_id) AS name,
+    COALESCE(e.employment_type, d.employment_type, '') AS employment_type, COALESCE(e.role, d.role, '') AS person_role,
+    (e.emp_id IS NULL) AS has_left, d.deleted_at AS left_at";
+
+/**
+ * Date (Y-m-d) a person left: the day they were removed, or, when that was not saved (removed before
+ * 31 Dec 2026), their last day at work. '' for current staff or when nothing is known.
+ */
+$left_cache = [];
+$left_date = function ($r) use ($conn, &$left_cache) {
+    if (empty($r['has_left'])) return '';
+    if (!empty($r['left_at'])) return date('Y-m-d', strtotime($r['left_at']));
+    $id = $r['emp_id'];
+    if (!array_key_exists($id, $left_cache)) {
+        $q = mysqli_query($conn, "SELECT MAX(date) FROM attendance_logs WHERE emp_id = '" . mysqli_real_escape_string($conn, $id) . "' AND clock_in IS NOT NULL");
+        $left_cache[$id] = $q ? (string)mysqli_fetch_row($q)[0] : '';
+    }
+    return $left_cache[$id];
+};
+/** Short label for the table, e.g. "Left on 20 Dec 2026". */
+$left_remark = function ($r) use ($left_date) {
+    if (empty($r['has_left'])) return '';
+    $d = $left_date($r);
+    return $d ? 'Left on ' . date('d M Y', strtotime($d)) : 'Left the company';
+};
+/** CSV "Employee Status": "Active", "Left (30 Nov 2026)" or "Left". */
+$status_text = function ($r) use ($left_date) {
+    if (empty($r['has_left'])) return 'Active';
+    $d = $left_date($r);
+    return $d ? 'Left (' . date('d M Y', strtotime($d)) . ')' : 'Left';
+};
+$type_label = function ($t) {
+    $t = strtolower(str_replace('-', ' ', trim((string)$t)));
+    return strpos($t, 'intern') === 0 ? 'Intern' : (preg_match('/^full\s*time/', $t) ? 'Permanent (full-time)' : ucwords($t));
+};
+$role_label = function ($r) {
+    return ['admin' => 'Admin / OM', 'hr' => 'HR', 'gl' => 'GL', 'tl' => 'TL', 'qa' => 'QA', 'employee' => 'Staff'][strtolower((string)$r)] ?? strtoupper((string)$r);
+};
+
+// CSV DOWNLOAD: same filters and the same people this user may see.
+if (($_GET['export'] ?? '') === 'csv') {
+    $csv_res = mysqli_query($conn, "$leaves_select_sql $leaves_from_sql ORDER BY l.start_date DESC, l.created_at DESC");
+    $name_bits = ['leave_requests'];
+    if ($f_people !== '') $name_bits[] = $f_people;
+    if ($f_type !== '') $name_bits[] = strtolower(str_replace(' ', '_', $f_type));
+    if ($f_status !== '') $name_bits[] = $f_status;
+    $name_bits[] = $range_from || $range_to ? (($range_from ?: 'start') . '_to_' . ($range_to ?: 'end')) : 'all_time';
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . implode('_', $name_bits) . '.csv"');
+    header('Cache-Control: no-store');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF"); // so Excel reads names correctly
+    // Stop Excel treating typed text (reasons) as formulas
+    $safe = function ($v) { $v = (string)$v; return ($v !== '' && strpos('=+-@', $v[0]) !== false) ? "'" . $v : $v; };
+    $fmt = function ($d, $f) { return (!empty($d) && strpos($d, '0000-00-00') !== 0) ? date($f, strtotime($d)) : ''; };
+    fputcsv($out, ['Employee ID', 'Name', 'Employment Type', 'Role', 'Employee Status', 'Leave Type', 'Start Date', 'End Date', 'Days', 'Half Day', 'Submitted', 'Reason', 'Status', 'Rejection Topic', 'Rejection Reason', 'MC / Proof',
+        'Applied On Behalf By', 'Leader Approved By', 'Leader Approved At', 'Approved / Rejected By', 'Approved / Rejected At', 'Cancelled By', 'Cancelled At']);
+    while ($csv_res && $r = mysqli_fetch_assoc($csv_res)) {
+        $acts = $leave_actions[$r['id']] ?? [];
+        $decision = $acts['rejected'] ?? $acts['approved'] ?? null;
+        if (isset($acts['rejected'], $acts['approved'])) $decision = $r['status'] === 'rejected' ? $acts['rejected'] : $acts['approved'];
+        fputcsv($out, array_map($safe, [
+            $r['emp_id'], $r['name'], $type_label($r['employment_type']), $role_label($r['person_role']), $status_text($r), $r['leave_type'],
+            $fmt($r['start_date'], 'Y-m-d'), $fmt($r['end_date'], 'Y-m-d'), $r['duration'] ?? '',
+            (isset($r['duration']) && (float)$r['duration'] == 0.5) ? 'Yes' : 'No',
+            $fmt($r['created_at'] ?: $r['application_date'], 'Y-m-d H:i'),
+            $r['reason'] ?? '', $status_options[$r['status']] ?? $r['status'],
+            $r['rejection_topic'] ?? '', $r['rejection_reason'] ?? '', !empty($r['mc_attachment']) ? 'Attached' : '',
+            $action_text($acts['applied_on_behalf'] ?? null),
+            $action_text($acts['leader_approved'] ?? null), $fmt($acts['leader_approved']['created_at'] ?? '', 'Y-m-d H:i'),
+            $action_text($decision), $fmt($decision['created_at'] ?? '', 'Y-m-d H:i'),
+            $action_text($acts['cancelled'] ?? null), $fmt($acts['cancelled']['created_at'] ?? '', 'Y-m-d H:i'),
+        ]));
+    }
+    fclose($out);
+    exit();
+}
+
+$leaves_sql = "$leaves_select_sql $leaves_from_sql
+    ORDER BY CASE WHEN l.status IN ('pending', 'pending_hr') THEN 1 ELSE 2 END, l.created_at DESC";
 $leaves_result = mysqli_query($conn, $leaves_sql);
 
 // FETCH EMPLOYEES FOR DROPDOWN
@@ -404,6 +548,8 @@ if ($emp_dropdown_res) {
         .bg-pending_hr { background-color: #e0e7ff; color: #3730a3; }
         .bg-approved { background-color: #ecfdf5; color: #059669; }
         .bg-rejected { background-color: #fef2f2; color: #ef4444; }
+        .bg-cancelled { background-color: #fff7ed; color: #c2410c; }
+        body.dark-mode .badge.bg-cancelled { background-color: #431407; color: #fdba74; }
 
         .btn { padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 700; border: none; cursor: pointer; transition: 0.2s; }
         .btn-approve { background: #10b981; color: white; margin-right: 8px; }
@@ -500,6 +646,44 @@ if ($emp_dropdown_res) {
         body.dark-mode .clear-search-btn:hover {
             color: #f87171;
         }
+
+        /* Who acted on the leave, under the status badge */
+        .acted-by { margin-top: 6px; font-size: 11px; line-height: 1.35; color: #64748b; white-space: nowrap; }
+        .acted-by b { color: #0f172a; font-weight: 700; }
+        .acted-by span { display: block; font-size: 10.5px; color: #94a3b8; }
+        .acted-by.act-rejected b { color: #dc2626; }
+        .acted-by.act-cancelled b { color: #d97706; }
+        body.dark-mode .acted-by { color: #94a3b8; }
+        body.dark-mode .acted-by b { color: #f8fafc; }
+        body.dark-mode .acted-by.act-rejected b { color: #f87171; }
+        body.dark-mode .acted-by.act-cancelled b { color: #fbbf24; }
+        body.dark-mode .acted-by span { color: #64748b; }
+
+        .left-tag { display: inline-block; margin-top: 6px !important; padding: 3px 9px !important; border-radius: 8px; background: #f1f5f9; color: #475569; font-size: 11px; font-weight: 700; line-height: 1.35; white-space: nowrap; }
+        body.dark-mode .left-tag { background: #334155; color: #cbd5e1; }
+
+        /* Filters and CSV download */
+        .filter-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 14px; margin: 6px 0 4px; padding: 16px 18px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; }
+        .filter-bar label { display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px; }
+        .filter-bar label[hidden] { display: none; }
+        .filter-bar select, .filter-bar input { height: 38px; padding: 0 12px; min-width: 150px; border: 1px solid #cbd5e1; border-radius: 10px; background: #ffffff; color: #0f172a; font-size: 13.5px; font-weight: 600; text-transform: none; letter-spacing: 0; outline: none; cursor: pointer; }
+        .filter-bar select:focus, .filter-bar input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15); }
+        .filter-actions { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+        .filter-reset { font-size: 13px; font-weight: 700; color: #64748b; text-decoration: underline; }
+        .filter-reset:hover { color: #ef4444; }
+        .csv-btn { height: 38px; display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; border-radius: 10px; background: #10b981; color: #ffffff; font-size: 13.5px; font-weight: 700; text-decoration: none; white-space: nowrap; box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25); }
+        .csv-btn:hover { background: #059669; }
+        .filter-summary { flex-basis: 100%; font-size: 13px; color: #64748b; }
+        .filter-summary b { color: #0f172a; }
+        body.dark-mode .filter-bar { background: #1e293b; border-color: #334155; }
+        body.dark-mode .filter-bar label, body.dark-mode .filter-summary, body.dark-mode .filter-reset { color: #94a3b8; }
+        body.dark-mode .filter-bar select, body.dark-mode .filter-bar input { background: #0f172a; border-color: #475569; color: #f8fafc; color-scheme: dark; }
+        body.dark-mode .filter-summary b { color: #f8fafc; }
+        @media (max-width: 768px) {
+            .filter-bar label { flex: 1 1 140px; }
+            .filter-bar select, .filter-bar input { min-width: 0; width: 100%; }
+            .filter-actions { margin-left: 0; width: 100%; justify-content: space-between; }
+        }
     </style>
     <link rel="stylesheet" href="assets/css/dark_mode.css?v=<?php echo time(); ?>">
     <script src="assets/js/theme_toggle.js"></script>
@@ -544,7 +728,67 @@ if ($emp_dropdown_res) {
                     <?php endif; ?>
                 </div>
             </div>
-            
+
+            <?php $csv_query = http_build_query(array_filter(['period' => $f_period, 'month' => $f_period === 'month' ? $f_month : '', 'from' => $f_period === 'custom' ? $f_from : '', 'to' => $f_period === 'custom' ? $f_to : '', 'type' => $f_type, 'status' => $f_status, 'people' => $f_people, 'export' => 'csv'])); ?>
+            <form method="GET" action="" class="filter-bar" id="filterForm">
+                <label>Period
+                    <select name="period" id="f_period" onchange="periodChanged()">
+                        <?php foreach ($period_options as $k => $v): ?><option value="<?= $k ?>" <?= $f_period === $k ? 'selected' : '' ?>><?= $v ?></option><?php endforeach; ?>
+                    </select>
+                </label>
+                <label id="f_month_wrap" <?= $f_period === 'month' ? '' : 'hidden' ?>>Month
+                    <input type="month" name="month" value="<?= htmlspecialchars($f_month) ?>" onchange="this.form.submit()">
+                </label>
+                <label id="f_from_wrap" <?= $f_period === 'custom' ? '' : 'hidden' ?>>From
+                    <input type="date" name="from" id="f_from" value="<?= htmlspecialchars($f_from) ?>" onchange="rangeChanged()">
+                </label>
+                <label id="f_to_wrap" <?= $f_period === 'custom' ? '' : 'hidden' ?>>To
+                    <input type="date" name="to" id="f_to" value="<?= htmlspecialchars($f_to) ?>" onchange="rangeChanged()">
+                </label>
+                <label>Employees
+                    <select name="people" onchange="this.form.submit()">
+                        <?php foreach ($people_options as $k => $v): ?><option value="<?= $k ?>" <?= $f_people === $k ? 'selected' : '' ?>><?= $v ?></option><?php endforeach; ?>
+                    </select>
+                </label>
+                <label>Leave type
+                    <select name="type" onchange="this.form.submit()">
+                        <option value="">All leave types</option>
+                        <?php foreach ($leave_type_options as $t): ?><option value="<?= $t ?>" <?= $f_type === $t ? 'selected' : '' ?>><?= $t ?></option><?php endforeach; ?>
+                    </select>
+                </label>
+                <label>Status
+                    <select name="status" onchange="this.form.submit()">
+                        <option value="">All statuses</option>
+                        <?php foreach ($status_options as $k => $v): if ($role === 'hr' && $k === 'pending') continue; ?><option value="<?= $k ?>" <?= $f_status === $k ? 'selected' : '' ?>><?= $v ?></option><?php endforeach; ?>
+                    </select>
+                </label>
+                <div class="filter-actions">
+                    <?php if ($filters_active): ?><a href="manage_leave_requests.php" class="filter-reset">Clear filters</a><?php endif; ?>
+                    <a href="manage_leave_requests.php?<?= htmlspecialchars($csv_query) ?>" class="csv-btn" title="Download what the filters show (the search box is not included)">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        Download CSV
+                    </a>
+                </div>
+                <div class="filter-summary">
+                    <?php $n = $leaves_result ? mysqli_num_rows($leaves_result) : 0; ?>
+                    Showing <b><?= $n ?></b> request<?= $n === 1 ? '' : 's' ?><?php if ($range_from || $range_to): ?> with leave days
+                    <?= $range_from ? 'from <b>' . date('d M Y', strtotime($range_from)) . '</b>' : '' ?>
+                    <?= $range_to ? 'to <b>' . date('d M Y', strtotime($range_to)) . '</b>' : '' ?><?php endif; ?>
+                </div>
+            </form>
+            <script>
+                function periodChanged() {
+                    const p = document.getElementById('f_period').value;
+                    document.getElementById('f_month_wrap').hidden = p !== 'month';
+                    document.getElementById('f_from_wrap').hidden = p !== 'custom';
+                    document.getElementById('f_to_wrap').hidden = p !== 'custom';
+                    if (p !== 'custom') document.getElementById('filterForm').submit();
+                }
+                function rangeChanged() {
+                    if (document.getElementById('f_from').value && document.getElementById('f_to').value) document.getElementById('filterForm').submit();
+                }
+            </script>
+
             <div class="table-container">
                 <table>
                     <thead>
@@ -564,7 +808,8 @@ if ($emp_dropdown_res) {
                         <?php if ($leaves_result && mysqli_num_rows($leaves_result) > 0): ?>
                             <?php while ($row = mysqli_fetch_assoc($leaves_result)): ?>
                                 <tr class="leave-row">
-                                    <td><b style="font-size: 15px;"><?php echo htmlspecialchars($row['name']); ?></b><br><span style="font-weight: 600; font-size: 12px;" class="text-muted">#<?php echo htmlspecialchars($row['emp_id']); ?></span></td>
+                                    <td><b style="font-size: 15px;"><?php echo htmlspecialchars($row['name']); ?></b><br><span style="font-weight: 600; font-size: 12px;" class="text-muted">#<?php echo htmlspecialchars($row['emp_id']); ?></span>
+                                        <?php if (!empty($row['has_left'])): ?><br><span class="left-tag"><?= htmlspecialchars($left_remark($row)) ?></span><?php endif; ?></td>
                                     <td><span style="font-weight:700;" class="text-muted"><?php echo htmlspecialchars($row['leave_type']); ?></span></td>
                                     <td style="font-weight: 600; font-size: 13px; white-space: nowrap;" class="text-muted">
                                         <?php 
@@ -600,6 +845,9 @@ if ($emp_dropdown_res) {
                                                 <a href="javascript:void(0)" onclick="viewRejectionReason(`<?= htmlspecialchars(addslashes($row['rejection_reason'])) ?>`)" style="color: #dc2626; text-decoration: underline; font-size: 10px;">View Description</a>
                                             <?php endif; ?>
                                         <?php endif; ?>
+                                        <?php foreach ($action_labels as $act_key => $act_label): if (empty($leave_actions[$row['id']][$act_key])) continue; $a = $leave_actions[$row['id']][$act_key]; ?>
+                                            <div class="acted-by act-<?= $act_key ?>"><?= $act_label ?> <b><?= htmlspecialchars($action_text($a)) ?></b><span><?= date('d M Y, h:i A', strtotime($a['created_at'])) ?></span></div>
+                                        <?php endforeach; ?>
                                     </td>
                                     <td>
                                         <?php if ((in_array($role, ['gl', 'tl']) && $row['status'] === 'pending') || ($role === 'hr' && $row['status'] === 'pending_hr') || ($role === 'admin' && in_array($row['status'], ['pending', 'pending_hr']))): ?>
