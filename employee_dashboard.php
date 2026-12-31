@@ -1118,6 +1118,7 @@ $status_message = isset($_GET['msg']) ? htmlspecialchars($_GET['msg']) : "";
                         <input type="text" name="end_date" id="modal_end_date" placeholder="Select Date" required readonly style="width: 100%; padding: 10px 15px; border: 1px solid #fbbf24; border-radius: 8px; font-size: 14px; outline: none; background: white; color: #334155; cursor: pointer;">
                     </div>
 
+                    <style>#modal_start_time,#modal_end_time{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;box-sizing:border-box;min-height:42px;text-align:left}#modal_start_time::-webkit-date-and-time-value,#modal_end_time::-webkit-date-and-time-value{text-align:left}.modal .grid-2>div{min-width:0}</style>
                     <!-- Row 3.5: Start Time & End Time -->
                     <div id="modal_start_time_group">
                         <label class="text-slate-900" style="display: block; font-size: 13px; font-weight: 700;  margin-bottom: 6px;">Time of Leave (Start)</label>
