@@ -8,8 +8,12 @@ const IT_SUPPORT_STAFF = ['JSMY040']; // Varmen
 const IT_MAIN = 'JSMY040'; // Varmen
 
 // Who may raise tickets. IT staff can always raise them too.
-// Pilot: only these employee IDs. Set to null to open it to every signed-in employee.
-const IT_TICKET_USERS = ['JSMY030']; // Shiva
+// Pilot: only these employee IDs. null opens it to every signed-in employee.
+// Opens to everyone automatically at IT_TICKET_LAUNCH (Kuala Lumpur time); until then only the pilot list.
+const IT_TICKET_LAUNCH = '2027-01-01 08:00:00';
+define('IT_TICKET_USERS', time() >= (new DateTime(IT_TICKET_LAUNCH, new DateTimeZone('Asia/Kuala_Lumpur')))->getTimestamp()
+    ? null
+    : ['JSMY030']); // Shiva
 
 // WeRide roles whose tickets set off the red alarm.
 const IT_RED_ROLES = ['gl', 'tl', 'hr', 'admin'];
