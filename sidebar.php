@@ -1219,6 +1219,55 @@ body.dark-mode .feed-mobile-badge {
         </a>
         <?php endif; ?>
 
+        <?php
+        // End of Day productivity: only people and roles listed in eod_config.php see this.
+        $eod_side_access = null;
+        if (is_file(__DIR__ . '/eod_config.php')) {
+            require_once __DIR__ . '/eod_config.php';
+            $eod_side_access = eod_access($_SESSION['emp_id'] ?? '', $_SESSION['role'] ?? '');
+        }
+        ?>
+        <?php if ($eod_side_access): ?>
+        <a href="eod.php" style="text-decoration: none;">
+            <li class="nav-item <?php echo $current_page == 'eod.php' ? 'active' : ''; ?>" style="display: flex; align-items: center; justify-content: space-between;">
+                <span><?php echo $eod_side_access === 'admin' ? 'Productivity Report' : 'End of Day Form'; ?></span>
+                <span style="font-size: 10px; background: #2563eb; color: white; padding: 2px 7px; border-radius: 999px; font-weight: 700; letter-spacing: 0.5px;">EOD</span>
+            </li>
+        </a>
+        <?php endif; ?>
+        <?php if ($eod_side_access === 'user' && defined('EOD_CLOCKOUT_LOCK') && EOD_CLOCKOUT_LOCK): ?>
+        <script>
+        // End of Day form before Clock Out: until today's forms add up to 8 hours, Clock Out opens the form first.
+        // If the check fails (no network, server error) Clock Out goes ahead as normal, so nobody is ever stuck.
+        (function () {
+            var ok = false;
+            document.addEventListener('submit', function (e) {
+                var btn = e.submitter, form = e.target;
+                if (ok || !btn || btn.name !== 'clock_out') return;
+                e.preventDefault();
+                var go = function () { ok = true; if (form.requestSubmit) form.requestSubmit(btn); else { var h = document.createElement('input'); h.type = 'hidden'; h.name = 'clock_out'; h.value = '1'; form.appendChild(h); form.submit(); } };
+                fetch('eod_api.php?action=today', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+                    if (!d || typeof d.hours !== 'number' || d.hours >= d.day || d.short) return go();
+                    var o = document.createElement('div');
+                    o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'End of Day form before you clock out');
+                    o.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:20px 10px;background:rgba(15,23,42,.6);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)';
+                    var f = document.createElement('iframe');
+                    f.src = 'eod_form.php?pop=1'; f.title = 'End of Day form';
+                    f.style.cssText = 'display:block;width:min(760px,95%);height:86vh;max-height:900px;border:2px dashed #3b82f6;border-radius:20px;background:' + (document.body.classList.contains('dark-mode') ? '#0b1120' : '#f1f5f9') + ';box-shadow:0 10px 25px rgba(0,0,0,.25)';
+                    f.setAttribute('scrolling', 'yes'); document.documentElement.style.overflow = 'hidden';
+                    o.appendChild(f); document.body.appendChild(o);
+                    var onMsg = function (m) {
+                        if (m.origin !== location.origin || !m.data || !m.data.eod) return;
+                        window.removeEventListener('message', onMsg); o.remove(); document.documentElement.style.overflow = '';
+                        if (m.data.eod === 'go') go();
+                    };
+                    window.addEventListener('message', onMsg);
+                }).catch(go);
+            }, true);
+        })();
+        </script>
+        <?php endif; ?>
+
         <!-- Profile -->
         <li class="nav-item <?php echo $current_page == 'profile.php' ? 'active' : ''; ?>">
             <a href="profile.php"
